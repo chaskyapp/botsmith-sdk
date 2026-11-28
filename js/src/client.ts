@@ -1,5 +1,6 @@
 import { ChaskyApiError, ChaskyDownloadError, ChaskyTransportError, ChaskyUsageError } from "./errors.js";
 import { MAX_DOCUMENT_BYTES, multipartBody, type InputFile } from "./files.js";
+import { reactionKey } from "./reactions.js";
 import { redactError } from "./redact.js";
 import type {
   Attachment,
@@ -7,6 +8,7 @@ import type {
   BotMessage,
   BotUser,
   Chat,
+  ChatHistoryPage,
   ChatMemberState,
   ChatAction,
   ChatID,
@@ -18,6 +20,7 @@ import type {
   WireAttachment,
   WireBotMessage,
   WireChat,
+  WireChatHistory,
   WireMemberState,
   WireUpdate,
   WireUser,
@@ -30,6 +33,8 @@ import type {
  */
 export const MAX_LIMIT = 100;
 export const MAX_TIMEOUT_SECONDS = 30;
+/** getChatHistory's page ceiling; the server's default page is 50. */
+export const MAX_HISTORY_LIMIT = 100;
 
 export const DEFAULT_BASE_URL = "https://api.chasky.io/api/v1";
 
@@ -67,6 +72,24 @@ export interface SendDocumentParams {
   replyToMessageId?: MessageID | undefined;
   /** As in sendMessage, naming people as they appear in `caption`. */
   mentions?: Record<string, UserID> | undefined;
+}
+
+export interface GetChatHistoryParams {
+  chatId: ChatID;
+  /** The cursor: the page starts just before this message, of the same chat. */
+  beforeMessageId?: MessageID | undefined;
+  /** 1 to 100; above 100 is clamped with a warning. The server's default is 50. */
+  limit?: number | undefined;
+}
+
+export interface SetMessageReactionParams {
+  chatId: ChatID;
+  messageId: MessageID;
+  /**
+   * An emoji (`"👍"`), a canonical key (`"0x1F44D"`), or `""` to remove the
+   * bot's reaction. Converted with `reactionKey` before sending (G17).
+   */
+  reaction: string;
 }
 
 /** A 1:1 wrapper over the four methods. No loop, no state beyond configuration. */
@@ -175,6 +198,66 @@ export class ChaskyBotClient {
   }
 
   /**
+   * One page of a chat's history, newest first. Only chats where the bot is an
+   * active member; in a group with history mode `since_join`, nothing from
+   * before the bot joined. To walk every page, use `chatHistoryPages`.
+   */
+  async getChatHistory(params: GetChatHistoryParams, signal?: AbortSignal): Promise<ChatHistoryPage> {
+    const body: Record<string, unknown> = { chat_id: params.chatId };
+    if (params.beforeMessageId !== undefined) body["before_message_id"] = params.beforeMessageId;
+    if (params.limit !== undefined) body["limit"] = this.clampHistoryLimit(params.limit);
+    const raw = await this.call<WireChatHistory>("getChatHistory", body, { signal });
+    return { messages: (raw?.messages ?? []).map(toBotMessage), hasMore: raw?.has_more === true };
+  }
+
+  /**
+   * Walks a chat's history page by page, newest first, until the server says
+   * there is nothing older (G16).
+   *
+   * The cursor of each request is the `messageId` of the last message of the
+   * page before, exactly as it arrived (G9). A page shorter than `limit` is
+   * not the end: only `hasMore` false is. Stop early by breaking out of the
+   * loop; no request is made for a page that is not asked for.
+   */
+  async *chatHistoryPages(
+    params: Omit<GetChatHistoryParams, "beforeMessageId"> & { beforeMessageId?: MessageID | undefined },
+    signal?: AbortSignal,
+  ): AsyncGenerator<ChatHistoryPage, void, undefined> {
+    let before = params.beforeMessageId;
+    for (;;) {
+      const page = await this.getChatHistory({ chatId: params.chatId, beforeMessageId: before, limit: params.limit }, signal);
+      yield page;
+      if (!page.hasMore) return;
+      const last = page.messages[page.messages.length - 1];
+      if (!last) {
+        // More remain but there is no message to continue from. Asking again
+        // with the same cursor would loop forever on the same answer.
+        this.warn("getChatHistory answered an empty page with has_more; the history cannot be read past it");
+        return;
+      }
+      before = last.messageId;
+    }
+  }
+
+  /**
+   * Leaves the bot's reaction on a message, replacing the one it had; `""`
+   * removes it. The bot keeps at most one per message, and asking for the one
+   * it has changes nothing, so a retry is always safe.
+   *
+   * The reaction is converted to its code-point key here (`reactionKey`), and
+   * refused before any request when it cannot be one (G17).
+   */
+  async setMessageReaction(params: SetMessageReactionParams, signal?: AbortSignal): Promise<true> {
+    const reaction = reactionKey(params.reaction);
+    await this.call<true>(
+      "setMessageReaction",
+      { chat_id: params.chatId, message_id: params.messageId, reaction },
+      { signal },
+    );
+    return true;
+  }
+
+  /**
    * Reports the bot's webhook state. Empty `state` means it is still polling.
    *
    * The one method with no conformance case until 2026-09-10, because the
@@ -239,6 +322,17 @@ export class ChaskyBotClient {
     if (limit > MAX_LIMIT) {
       this.warn(`limit ${limit} clamped to the server maximum of ${MAX_LIMIT}`);
       return MAX_LIMIT;
+    }
+    return limit;
+  }
+
+  private clampHistoryLimit(limit: number): number {
+    if (!Number.isInteger(limit) || limit < 1) {
+      throw new ChaskyUsageError(`limit must be an integer of at least 1, got ${limit}`);
+    }
+    if (limit > MAX_HISTORY_LIMIT) {
+      this.warn(`history limit ${limit} clamped to the server maximum of ${MAX_HISTORY_LIMIT}`);
+      return MAX_HISTORY_LIMIT;
     }
     return limit;
   }
