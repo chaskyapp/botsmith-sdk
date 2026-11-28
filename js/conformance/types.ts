@@ -54,6 +54,10 @@ export interface HandlerSpec {
   downloadAttachments?: boolean;
   /** Reply with a document of this many bytes instead of a text (G15). */
   replyDocument?: { fileName: string; bytes: number; caption?: string };
+  /** Read the chat's whole history with the SDK's page iterator, pages of `limit` (G16). */
+  readHistory?: { limit: number };
+  /** React to the message with this string, through the SDK's reaction method (G17). */
+  react?: string;
 }
 
 export interface ManagementCall {
@@ -89,6 +93,8 @@ export interface Assertions {
   stoppedWithinMs?: number;
   /** Every run of the attachment handler, in order, compared exactly (G14). */
   attachmentsSeen?: Json[];
+  /** Every history read, in order, compared exactly (G16). */
+  historySeen?: { updateId: number; messageIds: string[] }[];
 }
 
 export interface ConformanceCase {

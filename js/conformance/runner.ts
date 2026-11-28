@@ -431,6 +431,13 @@ function checkAssertions(testCase: ConformanceCase, bot: BotUnderTest, lifecycle
       failures.push(failure("assert.attachmentsSeen", `expected ${canonical(JSON.parse(expected) as Json)}, got ${actual}`));
     }
   }
+
+  if (want.historySeen !== undefined) {
+    // Exact, in order: a repeated or a missing id is the defect (G16).
+    const expected = canonical(want.historySeen);
+    const actual = canonical(bot.historySeen ?? []);
+    if (expected !== actual) failures.push(failure("assert.historySeen", `expected ${expected}, got ${actual}`));
+  }
   return failures;
 }
 

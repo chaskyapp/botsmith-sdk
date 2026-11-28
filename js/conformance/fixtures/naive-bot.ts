@@ -26,6 +26,7 @@ class NaiveBot implements BotUnderTest {
   readonly handlerRuns = new Map<number, number>();
   readonly errors: ReportedError[] = [];
   readonly warnings: string[] = [];
+  readonly historySeen: { updateId: number; messageIds: string[] }[] = [];
 
   constructor(private readonly options: BotUnderTestOptions) {}
 
@@ -45,7 +46,7 @@ class NaiveBot implements BotUnderTest {
 
   private async run(): Promise<void> {
     while (this.running) {
-      let updates: { update_id: number; message?: { chat: { id: string }; text: string } }[] = [];
+      let updates: NaiveUpdate[] = [];
       try {
         // No clamping: whatever the author passed goes straight out.
         const body = {
@@ -90,10 +91,19 @@ class NaiveBot implements BotUnderTest {
   }
 
   private async handle(
-    update: { update_id: number; message?: { chat: { id: string }; text: string } },
+    update: NaiveUpdate,
     handler: HandlerSpec,
   ): Promise<void> {
     if (handler.throwOnUpdateIds?.includes(update.update_id)) throw new Error("handler failed");
+    if (handler.readHistory) await this.readHistory(update, handler.readHistory.limit);
+    if (handler.react !== undefined) {
+      // Whatever the author wrote goes out as is: an emoji, or a key in any case.
+      await this.post("setMessageReaction", {
+        chat_id: update.message!.chat.id,
+        message_id: update.message!.message_id,
+        reaction: handler.react,
+      });
+    }
     if (handler.kind === "noop") return;
     // The docs it read listed no update without a message, so it never checks:
     // the first my_chat_member, or any later kind, throws here.
@@ -103,7 +113,34 @@ class NaiveBot implements BotUnderTest {
       body: JSON.stringify({ chat_id: update.message!.chat.id, text: handler.replyText ?? update.message!.text }),
     });
   }
+
+  /** Pages the way most paginated APIs are read: a short page means the end. */
+  private async readHistory(update: NaiveUpdate, limit: number): Promise<void> {
+    const ids: string[] = [];
+    let before: string | undefined;
+    for (;;) {
+      const body: Record<string, unknown> = { chat_id: update.message!.chat.id, limit };
+      if (before) body["before_message_id"] = before;
+      const envelope = (await this.post("getChatHistory", body)) as { result?: { messages?: { message_id: string }[] } };
+      const messages = envelope.result?.messages ?? [];
+      ids.push(...messages.map((m) => m.message_id));
+      if (messages.length < limit) break;
+      before = messages[messages.length - 1]!.message_id;
+    }
+    this.historySeen.push({ updateId: update.update_id, messageIds: ids });
+  }
+
+  private async post(method: string, body: Record<string, unknown>): Promise<unknown> {
+    const res = await fetch(this.url(method), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return res.json();
+  }
 }
+
+type NaiveUpdate = { update_id: number; message?: { message_id: string; chat: { id: string }; text: string } };
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
