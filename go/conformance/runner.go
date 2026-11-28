@@ -76,6 +76,7 @@ func RunCase(c Case, factory Factory) []Failure {
 	failures := checkRequests(c, fake)
 	failures = append(failures, checkAssertions(c, bot, secondStartRejected, stopDuration)...)
 	failures = append(failures, checkAttachmentsSeen(c, bot, fake.BaseURL())...)
+	failures = append(failures, checkHistorySeen(c, bot)...)
 	return failures
 }
 
@@ -99,6 +100,25 @@ func checkAttachmentsSeen(c Case, bot BotUnderTest, baseURL string) []Failure {
 		return nil
 	}
 	return []Failure{{Where: "assert.attachmentsSeen", Detail: fmt.Sprintf("expected %s, got %s", want, got)}}
+}
+
+// checkHistorySeen compares exactly and in order: a repeated or a missing id is
+// the defect this assertion exists to catch (G16).
+func checkHistorySeen(c Case, bot BotUnderTest) []Failure {
+	if c.Assert.HistorySeen == nil {
+		return nil
+	}
+	actual := []any{}
+	if recorder, ok := bot.(HistoryRecorder); ok {
+		actual = recorder.HistorySeen()
+	}
+	want := canonicalJSON(c.Assert.HistorySeen)
+	encoded, _ := json.Marshal(actual)
+	got := canonicalJSON(encoded)
+	if want == got {
+		return nil
+	}
+	return []Failure{{Where: "assert.historySeen", Detail: fmt.Sprintf("expected %s, got %s", want, got)}}
 }
 
 // canonicalJSON re-encodes through any, which sorts object keys, so two equal

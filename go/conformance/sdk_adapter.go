@@ -25,6 +25,7 @@ type sdkBot struct {
 	errs          []ReportedError
 	warns         []string
 	seen          []any
+	history       []any
 	scratch       string
 }
 
@@ -84,6 +85,26 @@ func NewSDKBot(opts BotOptions) BotUnderTest {
 		for _, thrown := range spec.ThrowOnUpdateIds {
 			if thrown == id {
 				return fmt.Errorf("handler failed on update %d", id)
+			}
+		}
+		if h := spec.ReadHistory; h != nil {
+			messageIds := []string{}
+			pager := e.History(h.Limit)
+			for pager.Next(ctx) {
+				for _, m := range pager.Page().Messages {
+					messageIds = append(messageIds, m.ID)
+				}
+			}
+			if err := pager.Err(); err != nil {
+				return err
+			}
+			s.mu.Lock()
+			s.history = append(s.history, map[string]any{"updateId": id, "messageIds": messageIds})
+			s.mu.Unlock()
+		}
+		if spec.React != nil {
+			if err := e.React(ctx, *spec.React); err != nil {
+				return err
 			}
 		}
 		if spec.Kind == "noop" {
@@ -230,6 +251,12 @@ func (s *sdkBot) AttachmentsSeen() []any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]any{}, s.seen...)
+}
+
+func (s *sdkBot) HistorySeen() []any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]any{}, s.history...)
 }
 
 func wireAttachment(a chaskybot.Attachment) map[string]any {

@@ -79,6 +79,22 @@ func (e *Event) Typing(ctx context.Context) error {
 	return e.client.SendChatAction(ctx, e.ChatID, ActionTyping)
 }
 
+// React sets the bot's reaction on this update's message: an emoji, a
+// canonical key, or "" to remove it. A transient failure is retried; the call
+// is idempotent, so no Idempotency-Key is involved (G17).
+func (e *Event) React(ctx context.Context, reaction string) error {
+	_, err := retry(ctx, func() (struct{}, error) {
+		return struct{}{}, e.client.SetMessageReaction(ctx, e.ChatID, e.Message.ID, reaction)
+	}, e.attempts, e.onError)
+	return err
+}
+
+// History walks this chat's history page by page, newest first (G16). Limit
+// zero leaves the page size to the server.
+func (e *Event) History(limit int) *HistoryPager {
+	return e.client.ChatHistoryPages(ChatHistoryParams{ChatID: e.ChatID, Limit: limit})
+}
+
 type Handler func(ctx context.Context, e *Event) error
 
 type BotOptions struct {
@@ -310,19 +326,24 @@ func withRetry(ctx context.Context, send func(key string) (*Message, error), att
 	if err != nil {
 		return nil, err
 	}
+	return retry(ctx, func() (*Message, error) { return send(key) }, attempts, onError)
+}
 
+// retry retries the transient (G7, G11); anything else is returned at once.
+func retry[T any](ctx context.Context, call func() (T, error), attempts int, onError func(error)) (T, error) {
+	var zero T
 	var last error
 	for attempt := 1; attempt <= attempts; attempt++ {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return zero, ctx.Err()
 		}
-		message, err := send(key)
+		result, err := call()
 		if err == nil {
-			return message, nil
+			return result, nil
 		}
 		last = err
 		if classify(err, sourceCall) != classTransient {
-			return nil, err
+			return zero, err
 		}
 		if attempt == attempts {
 			break
@@ -331,10 +352,10 @@ func withRetry(ctx context.Context, send func(key string) (*Message, error), att
 			onError(err)
 		}
 		if !sleepCtx(ctx, retryDelay(err, backoff(attempt, 250*time.Millisecond, 4*time.Second))) {
-			return nil, ctx.Err()
+			return zero, ctx.Err()
 		}
 	}
-	return nil, last
+	return zero, last
 }
 
 func newIdempotencyKey() (string, error) {

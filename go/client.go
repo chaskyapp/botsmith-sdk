@@ -18,6 +18,9 @@ import (
 const (
 	MaxLimit          = 100
 	MaxTimeoutSeconds = 30
+	// MaxHistoryLimit is GetChatHistory's page ceiling; the server's default
+	// page is 50.
+	MaxHistoryLimit = 100
 )
 
 const DefaultBaseURL = "https://api.chasky.io/api/v1"
@@ -169,6 +172,125 @@ func (c *Client) SendMessage(ctx context.Context, p SendMessageParams) (*Message
 	return raw.toMessage(), nil
 }
 
+// ChatHistoryParams selects a page of a chat's history.
+type ChatHistoryParams struct {
+	ChatID ChatID
+	// BeforeMessageID is the cursor: the page starts just before this message,
+	// of the same chat. Empty starts at the newest.
+	BeforeMessageID MessageID
+	// Limit is 1 to 100; above 100 is clamped with a warning. Zero leaves it
+	// out, and the server's default is 50.
+	Limit int
+}
+
+// GetChatHistory reads one page of a chat's history, newest first. Only chats
+// where the bot is an active member; in a group with history mode since_join,
+// nothing from before the bot joined. To walk every page, use ChatHistoryPages.
+func (c *Client) GetChatHistory(ctx context.Context, p ChatHistoryParams) (ChatHistoryPage, error) {
+	body := map[string]any{"chat_id": p.ChatID}
+	if p.BeforeMessageID != "" {
+		body["before_message_id"] = p.BeforeMessageID
+	}
+	if p.Limit != 0 {
+		limit, err := c.clampHistoryLimit(p.Limit)
+		if err != nil {
+			return ChatHistoryPage{}, err
+		}
+		body["limit"] = limit
+	}
+	var raw wireChatHistory
+	if err := c.call(ctx, "getChatHistory", body, nil, &raw); err != nil {
+		return ChatHistoryPage{}, err
+	}
+	page := ChatHistoryPage{Messages: make([]Message, 0, len(raw.Messages)), HasMore: raw.HasMore}
+	for i := range raw.Messages {
+		page.Messages = append(page.Messages, *raw.Messages[i].toMessage())
+	}
+	return page, nil
+}
+
+// HistoryPager walks a chat's history page by page; see ChatHistoryPages.
+type HistoryPager struct {
+	client *Client
+	params ChatHistoryParams
+	page   ChatHistoryPage
+	err    error
+	// started and done tell Next whether a request is still owed: the first
+	// page always is, later ones only while the server said there are more.
+	started, done bool
+}
+
+// ChatHistoryPages walks a chat's history page by page, newest first, until the
+// server says there is nothing older (G16):
+//
+//	pager := client.ChatHistoryPages(chaskybot.ChatHistoryParams{ChatID: id})
+//	for pager.Next(ctx) {
+//		page := pager.Page()
+//	}
+//	if err := pager.Err(); err != nil { ... }
+//
+// The cursor of each request is the ID of the last message of the page before,
+// exactly as it arrived (G9). A page shorter than the limit is not the end:
+// only HasMore false is. Stop early by leaving the loop; no request is made
+// for a page that is not asked for.
+func (c *Client) ChatHistoryPages(p ChatHistoryParams) *HistoryPager {
+	return &HistoryPager{client: c, params: p}
+}
+
+// Next fetches the following page and reports whether there is one. It returns
+// false at the end of the history and on failure; Err tells which.
+func (h *HistoryPager) Next(ctx context.Context) bool {
+	if h.done || h.err != nil {
+		return false
+	}
+	if h.started {
+		last := len(h.page.Messages) - 1
+		if last < 0 {
+			// More remain but there is no message to continue from. Asking again
+			// with the same cursor would loop forever on the same answer.
+			h.client.warn("getChatHistory answered an empty page with has_more; the history cannot be read past it")
+			h.done = true
+			return false
+		}
+		h.params.BeforeMessageID = h.page.Messages[last].ID
+	}
+	h.started = true
+	page, err := h.client.GetChatHistory(ctx, h.params)
+	if err != nil {
+		h.err = err
+		return false
+	}
+	h.page = page
+	if !page.HasMore {
+		h.done = true
+	}
+	return true
+}
+
+// Page is the page Next just fetched.
+func (h *HistoryPager) Page() ChatHistoryPage { return h.page }
+
+// Err is the failure that ended the walk, or nil if it reached the end.
+func (h *HistoryPager) Err() error { return h.err }
+
+// SetMessageReaction leaves the bot's reaction on a message, replacing the one
+// it had; an empty reaction removes it. The bot keeps at most one per message,
+// and asking for the one it has changes nothing, so a retry is always safe.
+//
+// The reaction is converted to its code-point key here (ReactionKey), and
+// refused before any request when it cannot be one (G17).
+func (c *Client) SetMessageReaction(ctx context.Context, chatID ChatID, messageID MessageID, reaction string) error {
+	key, err := ReactionKey(reaction)
+	if err != nil {
+		return err
+	}
+	// The key may be empty and must still go out: that is how a reaction is
+	// removed.
+	body := map[string]any{"chat_id": chatID, "message_id": messageID, "reaction": key}
+	var ok bool
+	return c.call(ctx, "setMessageReaction", body, nil, &ok)
+}
+
 // GetWebhookInfo reports the bot's webhook state. An empty State means it is
 // still polling.
 func (c *Client) GetWebhookInfo(ctx context.Context) (WebhookInfo, error) {
@@ -244,6 +366,17 @@ func (c *Client) clampLimit(limit int) (int, error) {
 	if limit > MaxLimit {
 		c.warn(fmt.Sprintf("limit %d clamped to the server maximum of %d", limit, MaxLimit))
 		return MaxLimit, nil
+	}
+	return limit, nil
+}
+
+func (c *Client) clampHistoryLimit(limit int) (int, error) {
+	if limit < 1 {
+		return 0, &UsageError{Message: fmt.Sprintf("limit must be an integer of at least 1, got %d", limit)}
+	}
+	if limit > MaxHistoryLimit {
+		c.warn(fmt.Sprintf("history limit %d clamped to the server maximum of %d", limit, MaxHistoryLimit))
+		return MaxHistoryLimit, nil
 	}
 	return limit, nil
 }

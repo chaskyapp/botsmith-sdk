@@ -118,4 +118,13 @@ const (
 	DescMentionNotAMember = "MENTION_NOT_A_MEMBER"
 	DescTooManyMentions   = "TOO_MANY_MENTIONS"
 	DescTooManyRequests   = "TOO_MANY_REQUESTS"
+	// DescMessageNotFound is a 404 from GetChatHistory or SetMessageReaction:
+	// the message does not exist, was deleted, belongs to another chat, or
+	// predates the bot in a group whose history mode is since_join.
+	DescMessageNotFound = "MESSAGE_NOT_FOUND"
+	// DescInvalidCodePoint is a 400 from SetMessageReaction: the reaction is
+	// not a canonical code-point key. The SDK converts emoji itself and
+	// refuses a malformed key before sending, with a UsageError starting with
+	// this code (G17).
+	DescInvalidCodePoint = "INVALID_CODE_POINT"
 )

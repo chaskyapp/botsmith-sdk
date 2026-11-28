@@ -88,6 +88,16 @@ type Message struct {
 	AttachmentsTruncated bool
 }
 
+// ChatHistoryPage is one page of GetChatHistory, newest message first (G16).
+//
+// A page can hold fewer messages than the limit while HasMore is true: the
+// server drops what a bot cannot read after counting the page. Only HasMore
+// says whether older messages remain.
+type ChatHistoryPage struct {
+	Messages []Message
+	HasMore  bool
+}
+
 // Attachment is a file attached to a message (G14).
 //
 // URL is the only way to the file: there is no getFile. It may expire within
@@ -217,6 +227,11 @@ type wireMessage struct {
 		From      *wireUser `json:"from"`
 		Text      string    `json:"text"`
 	} `json:"reply_to_message"`
+}
+
+type wireChatHistory struct {
+	Messages []wireMessage `json:"messages"`
+	HasMore  bool          `json:"has_more"`
 }
 
 type wireAttachment struct {
