@@ -708,6 +708,26 @@ to read in full before writing a bot.
   whole file, read again from its start, with the **same** `Idempotency-Key`
   (G4); a `413` is a business error of that send and is never resent. (`g15`
   trio)
+- **G16 — The history iterator neither repeats nor skips.** `getChatHistory`
+  pages newest first; the iterator sends, as `before_message_id`, the
+  `message_id` of the last message of the page before, exactly as it arrived
+  (G9). Only `has_more: false` ends the walk: a page shorter than the limit is
+  not the end, because the server can drop a message after counting the page
+  (an attachment message whose files are gone, a document it cannot project). A `limit` over 100 is clamped with a warning, one under 1 is
+  refused locally (G6). If the server ever answers an empty page with
+  `has_more: true`, there is no cursor to continue from: the iterator warns
+  and stops instead of asking the same question forever. (`g16`)
+- **G17 — A reaction travels as its code-point key, never as the emoji.** The
+  SDK converts an emoji to the key the server stores (`0x` and upper-case hex
+  without padding, one per code point, joined by one space: `👍🏽` is
+  `0x1F44D 0x1F3FD`), walking code points and never UTF-16 units. A canonical
+  key passes through unchanged; anything else that starts with `0x` is refused
+  rather than read as text. Whatever the server would answer `400
+  INVALID_CODE_POINT` (more than 16 code points, a control or bidirectional
+  character, a lone surrogate) is refused locally with a usage error naming
+  that code, before any request. `""` removes the bot's reaction. The call is
+  idempotent, so the runtime's shortcut retries it like any transient
+  failure. (`g17` pair)
 
 #### Administration (M1–M5)
 
@@ -1128,6 +1148,15 @@ These come out of this analysis and are `backend-api-go` tickets, not SDK work.
 
   **What remains is a live run against that deployment, not a design.** It happens
   outside this repository, which ships no examples and no smoke programs.
+- **S7 — A history cursor that survives an empty page.** `getChatHistory`
+  filters system messages in its query, but drops some rows after counting the
+  page: an attachment message whose files did not load, a document it cannot
+  project. A page made only of those comes back as `messages: []` with
+  `has_more: true`. The only cursor is the last message's `message_id`, and
+  there is none: the client cannot go past that point, and the SDK warns and
+  stops there (G16). Returning the position the page reached (for example a
+  `next_before_message_id`), or filling the page before answering, closes it.
+  Rare, and likelier the smaller the limit.
 
 ---
 

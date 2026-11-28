@@ -23,6 +23,7 @@ class SdkBotUnderTest implements BotUnderTest {
   readonly errors: ReportedError[] = [];
   readonly warnings: string[] = [];
   readonly attachmentsSeen: Json[] = [];
+  readonly historySeen: { updateId: number; messageIds: string[] }[] = [];
   private readonly scratch: string | undefined;
 
   constructor(options: BotUnderTestOptions) {
@@ -59,6 +60,14 @@ class SdkBotUnderTest implements BotUnderTest {
     this.bot.on("text", async (ctx) => {
       const id = ctx.update.updateId;
       if (spec.throwOnUpdateIds?.includes(id)) throw new Error(`handler failed on update ${id}`);
+      if (spec.readHistory) {
+        const messageIds: string[] = [];
+        for await (const page of ctx.history({ limit: spec.readHistory.limit })) {
+          messageIds.push(...page.messages.map((m) => m.messageId));
+        }
+        this.historySeen.push({ updateId: id, messageIds });
+      }
+      if (spec.react !== undefined) await ctx.react(spec.react);
       if (spec.kind === "noop") return;
       if (spec.replyDocument && documentPath) {
         const { fileName, caption } = spec.replyDocument;

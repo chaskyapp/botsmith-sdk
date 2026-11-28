@@ -38,9 +38,12 @@ Go ships second.
 | `g11-429-waits-retry-after-and-resends-same-key` | A 429 is "not yet": wait what the server said, resend the same message |
 | `g11-429-does-not-stop-the-bot` | The pair: a 429 at the poll is a wait, unlike a 401 at the same place |
 | `g12-mentions-are-re-emitted-verbatim` | A mention is an id the server checks; a coerced one loses the reply |
+| `g16-history-pages-until-has-more-is-false` | A short page is not the end of the history; only `has_more` is |
+| `g17-reaction-travels-as-its-code-point-key` | A raw emoji is a 400; a split surrogate pair is a broken reaction |
+| `g17-malformed-reaction-key-is-rejected-without-a-request` | A lower-case key read as text would react with the characters `0x1f44d` |
 
-The three `g7-*` cases, the two `g4-*` cases and the two `g11-*` cases are
-**pairs on purpose**. A single
+The three `g7-*` cases, the two `g4-*` cases, the two `g11-*` cases and the
+two `g17-*` cases are **pairs on purpose**. A single
 case can be satisfied by an SDK that is wrong in the opposite direction — one that
 retries everything passes `g7-500`, one that stops on everything passes `g7-401`.
 The pair is what pins the boundary.
@@ -54,9 +57,11 @@ redaction, no clamping, retry everything including 401 and 409.
 Cases must fail against it **for their own reason**, and the useful expectation is
 not "all of them fail" — it is that each case fails exactly when its guarantee is
 violated and passes when it is not. The naive bot violates G2, G3, G4, G5, G6, G7,
-G10, G11 and G12, so those cases fail — G10 because it reads `update.message`
+G10, G11, G12, G16 and G17, so those cases fail — G10 because it reads `update.message`
 without checking, G11 because it neither resends after a 429 nor
-waits before polling again, G12 because it has never heard of mentions; it happens to re-emit identifiers correctly and to retry
+waits before polling again, G12 because it has never heard of mentions, G16
+because it stops reading history at the first short page, G17 because it sends
+the reaction exactly as the author wrote it; it happens to re-emit identifiers correctly and to retry
 a 500 correctly, so `g9-*` and `g7-500-*` pass. **That split is the better
 signal**: a suite that rejects everything is as useless as one that accepts
 everything, and only a mixed result shows it discriminates.

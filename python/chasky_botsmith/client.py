@@ -11,12 +11,14 @@ import httpx
 
 from .errors import APIError, DownloadError, TransportError, UsageError
 from .files import MAX_DOCUMENT_BYTES, InputFile, mentions_field, multipart_body
+from .reactions import reaction_key
 from .redact import redact_exception
 from .types import (
     Attachment,
     BotIdentity,
     BotMessage,
     ChatAction,
+    ChatHistoryPage,
     ChatID,
     MessageID,
     Update,
@@ -31,6 +33,8 @@ from .types import (
 #: (request S3 in §13). When it does, these become the fallback.
 MAX_LIMIT = 100
 MAX_TIMEOUT_SECONDS = 30
+#: get_chat_history's page ceiling; the server's default page is 50.
+MAX_HISTORY_LIMIT = 100
 
 DEFAULT_BASE_URL = "https://api.chasky.io/api/v1"
 
@@ -168,6 +172,90 @@ class Client:
         # the whole transfer, so a large file is not cut.
         return message_from_wire(await self._call("sendDocument", None, headers, content=body()))
 
+    async def get_chat_history(
+        self,
+        *,
+        chat_id: ChatID,
+        before_message_id: MessageID | None = None,
+        limit: int | None = None,
+    ) -> ChatHistoryPage:
+        """One page of a chat's history, newest first.
+
+        Only chats where the bot is an active member; in a group with history
+        mode ``since_join``, nothing from before the bot joined.
+        ``before_message_id`` is the cursor: the page starts just before that
+        message, of the same chat. ``limit`` is 1 to 100, above that it is
+        clamped with a warning; unset, the server's default is 50. To walk
+        every page, use ``chat_history_pages``.
+        """
+        body: dict[str, Any] = {"chat_id": chat_id}
+        # Only what was given: the server rejects a null (G12).
+        if before_message_id is not None:
+            body["before_message_id"] = before_message_id
+        if limit is not None:
+            body["limit"] = self._clamp_history_limit(limit)
+        raw = await self._call("getChatHistory", body)
+        raw = raw if isinstance(raw, dict) else {}
+        messages = raw.get("messages")
+        return ChatHistoryPage(
+            messages=tuple(
+                message_from_wire(item) for item in (messages if isinstance(messages, list) else [])
+            ),
+            has_more=raw.get("has_more") is True,
+        )
+
+    async def chat_history_pages(
+        self,
+        *,
+        chat_id: ChatID,
+        before_message_id: MessageID | None = None,
+        limit: int | None = None,
+    ) -> AsyncIterator[ChatHistoryPage]:
+        """Walk a chat's history page by page, newest first (G16)::
+
+            async for page in client.chat_history_pages(chat_id=chat_id, limit=50):
+                ...
+
+        The cursor of each request is the ``message_id`` of the last message of
+        the page before, exactly as it arrived (G9). A page shorter than
+        ``limit`` is not the end: only ``has_more`` false is. Stop early by
+        leaving the loop; no request is made for a page that is not asked for.
+        """
+        before = before_message_id
+        while True:
+            page = await self.get_chat_history(chat_id=chat_id, before_message_id=before, limit=limit)
+            yield page
+            if not page.has_more:
+                return
+            if not page.messages:
+                # More remain but there is no message to continue from. Asking
+                # again with the same cursor would loop forever on the same answer.
+                self._warn(
+                    "getChatHistory answered an empty page with has_more; "
+                    "the history cannot be read past it"
+                )
+                return
+            before = page.messages[-1].message_id
+
+    async def set_message_reaction(
+        self, *, chat_id: ChatID, message_id: MessageID, reaction: str
+    ) -> bool:
+        """Leave the bot's reaction on a message, replacing the one it had.
+
+        ``""`` removes it. The bot keeps at most one per message, and asking for
+        the one it has changes nothing, so a retry is always safe.
+
+        ``reaction`` is an emoji (``"👍"``), a canonical key (``"0x1F44D"``) or
+        ``""``. It is converted with ``reaction_key`` here, and refused before
+        any request when it cannot be one (G17).
+        """
+        key = reaction_key(reaction)
+        await self._call(
+            "setMessageReaction",
+            {"chat_id": chat_id, "message_id": message_id, "reaction": key},
+        )
+        return True
+
     async def get_webhook_info(self) -> WebhookInfo:
         """Report the bot's webhook state. Empty ``state`` means still polling."""
         raw = await self._call("getWebhookInfo", {})
@@ -219,6 +307,15 @@ class Client:
         if limit > MAX_LIMIT:
             self._warn(f"limit {limit} clamped to the server maximum of {MAX_LIMIT}")
             return MAX_LIMIT
+        return limit
+
+    def _clamp_history_limit(self, limit: int) -> int:
+        # bool is an int in Python; True is not a limit.
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+            raise UsageError(f"limit must be an integer of at least 1, got {limit!r}")
+        if limit > MAX_HISTORY_LIMIT:
+            self._warn(f"history limit {limit} clamped to the server maximum of {MAX_HISTORY_LIMIT}")
+            return MAX_HISTORY_LIMIT
         return limit
 
     def _clamp_timeout(self, seconds: int | None) -> int:

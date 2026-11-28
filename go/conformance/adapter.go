@@ -36,6 +36,12 @@ type AttachmentRecorder interface {
 	AttachmentsSeen() []any
 }
 
+// HistoryRecorder is implemented by a bot that reads chat history: the ids its
+// page walker yielded for each update, newest first (SCHEMA.md, historySeen).
+type HistoryRecorder interface {
+	HistorySeen() []any
+}
+
 type BotOptions struct {
 	BaseURL        string
 	Token          string

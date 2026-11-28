@@ -139,6 +139,8 @@ function. The vocabulary is deliberately tiny; grow it only when a case needs it
 | `downloadAttachments` | that handler also downloads every attachment with the SDK's helper, reading it to the end, and records the byte count (G14) |
 | `replyDocument` | `{ "fileName", "bytes", "caption"? }`: instead of a text, the reply is that document, sent with the SDK's reply shortcut from a file of that many bytes on disk (G15) |
 | `commands` | `{ "<name>": "<reply text>" }`: registers each name as a command whose handler replies with that text. Text that is not a command for this bot reaches the text handler as usual (G13) |
+| `readHistory` | `{ "limit": N }`: on each text, the handler reads the chat's whole history with the SDK's page iterator, pages of `N`, and records every message id it yielded, for `assert.historySeen` (G16) |
+| `react` | on each text, the handler reacts to that message with this string through the SDK's reaction shortcut, exactly as an author would write it: an emoji or a key (G17) |
 
 The handler sees **every** update, including kinds the SDK has no type for
 (G10): each adapter counts runs in the SDK's catch-all hook, not in its text
@@ -171,6 +173,7 @@ Everything that is not an observed request.
 | `secondStartRejected` | the second `start()` failed locally, without a request (G1) |
 | `stoppedWithinMs` | `stop()` returned within this many milliseconds (G8) |
 | `attachmentsSeen` | every run of the attachment handler, in order, compared **exactly**: `[{ "updateId", "text", "caption", "attachmentsTruncated", "attachments": [...] }]` (G14) |
+| `historySeen` | every history read, in order, compared **exactly**: `[{ "updateId", "messageIds": [...] }]`, the ids as the iterator yielded them, newest first. A repeated or a missing id is the difference (G16) |
 
 `attachmentsSeen` is the one assertion that reads typed fields, so its shape is
 fixed by the runner, not by the SDK: each adapter translates what its handler

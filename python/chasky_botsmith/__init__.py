@@ -33,13 +33,16 @@ client gets wrong:
 from .bot import Bot, Event, Handler, UpdateHandler
 from .client import (
     DEFAULT_BASE_URL,
+    MAX_HISTORY_LIMIT,
     MAX_LIMIT,
     MAX_TIMEOUT_SECONDS,
     Client,
 )
 from .errors import (
     BOT_NOT_A_MEMBER,
+    INVALID_CODE_POINT,
     MENTION_NOT_A_MEMBER,
+    MESSAGE_NOT_FOUND,
     TOO_MANY_MENTIONS,
     TOO_MANY_REQUESTS,
     APIError,
@@ -50,12 +53,14 @@ from .errors import (
 )
 from .files import MAX_DOCUMENT_BYTES, InputFile
 from .polling import Polling, Transport
+from .reactions import MAX_REACTION_CODE_POINTS, reaction_key
 from .types import (
     Attachment,
     BotIdentity,
     BotMessage,
     Chat,
     ChatAction,
+    ChatHistoryPage,
     ChatMemberState,
     ChatMemberUpdated,
     Mention,
@@ -67,7 +72,9 @@ from .types import (
 
 __all__ = [
     "BOT_NOT_A_MEMBER",
+    "INVALID_CODE_POINT",
     "MENTION_NOT_A_MEMBER",
+    "MESSAGE_NOT_FOUND",
     "Mention",
     "TOO_MANY_MENTIONS",
     "TOO_MANY_REQUESTS",
@@ -79,6 +86,7 @@ __all__ = [
     "ChaskyError",
     "Chat",
     "ChatAction",
+    "ChatHistoryPage",
     "ChatMemberState",
     "ChatMemberUpdated",
     "Client",
@@ -88,7 +96,9 @@ __all__ = [
     "Handler",
     "InputFile",
     "MAX_DOCUMENT_BYTES",
+    "MAX_HISTORY_LIMIT",
     "MAX_LIMIT",
+    "MAX_REACTION_CODE_POINTS",
     "MAX_TIMEOUT_SECONDS",
     "Polling",
     "ReplyTo",
@@ -99,4 +109,5 @@ __all__ = [
     "UsageError",
     "User",
     "WebhookInfo",
+    "reaction_key",
 ]

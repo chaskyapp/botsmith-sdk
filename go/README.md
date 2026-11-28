@@ -46,6 +46,8 @@ The guarantees are identical to the TypeScript SDK; the shape is Go's.
 | Every update | `bot.on("update", fn)` | `bot.HandleUpdate(func(ctx, u) error)` |
 | Attachments | `bot.on("attachment", fn)` | `bot.HandleAttachment(fn)`, then `client.Download(ctx, a)` |
 | Send a file | `ctx.replyWithDocument(fileFromPath(p))` | `e.ReplyDocument(ctx, file, DocumentOptions{})` |
+| Read history | `for await (const page of ctx.history())` | `pager := e.History(0)`, then `for pager.Next(ctx) { pager.Page() }` and `pager.Err()` |
+| React | `ctx.react("👍")` | `e.React(ctx, "👍")` |
 | Reply with mentions | `ctx.reply(text, { mentions })` | `e.ReplyWith(ctx, text, ReplyOptions{Mentions: m})` |
 | Entry point | `await bot.start()` | `bot.Run(ctx)` blocks |
 

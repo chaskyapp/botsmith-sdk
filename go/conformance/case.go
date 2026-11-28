@@ -64,6 +64,14 @@ type HandlerSpec struct {
 		Bytes    int64  `json:"bytes"`
 		Caption  string `json:"caption"`
 	} `json:"replyDocument"`
+	// ReadHistory: read the chat's whole history with the SDK's page walker,
+	// pages of Limit (G16).
+	ReadHistory *struct {
+		Limit int `json:"limit"`
+	} `json:"readHistory"`
+	// React: react to the message with this string, through the SDK's
+	// reaction method (G17). A pointer: the empty string is a valid reaction.
+	React *string `json:"react"`
 }
 
 type Assertions struct {
@@ -101,6 +109,8 @@ type Assertions struct {
 	// AttachmentsSeen: every run of the attachment handler, compared exactly
 	// after {baseUrl} is substituted (G14).
 	AttachmentsSeen json.RawMessage `json:"attachmentsSeen"`
+	// HistorySeen: every history read, in order, compared exactly (G16).
+	HistorySeen json.RawMessage `json:"historySeen"`
 }
 
 type ManagementCall struct {

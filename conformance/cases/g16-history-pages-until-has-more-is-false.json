@@ -1,0 +1,304 @@
+{
+  "id": "g16-history-pages-until-has-more-is-false",
+  "contractVersion": "1.0",
+  "guarantee": "G16",
+  "title": "The history iterator walks every page with the last message as the cursor, and only has_more ends it",
+  "why": "A bot joining a conversation reads what it missed with getChatHistory, newest first, one page at a time. The cursor is the message_id of the last message of the page, and the ids are opaque: a cursor built from anything else repeats or skips messages, and the bot answers what it already answered or never sees what it was asked. A page can come back shorter than the limit while more remain, because the server can drop a message after counting the page (an attachment message whose files are gone, a document it cannot project); an iterator that stops on a short page silently loses the rest of the history. Only has_more false is the end.",
+  "bot": {
+    "transport": "polling",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "readHistory": {
+        "limit": 3
+      }
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "h10",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "c-group",
+                  "type": "group",
+                  "title": "Grupo Test"
+                },
+                "date": 1795800100,
+                "text": "what did I miss?"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getChatHistory",
+        "body": {
+          "chat_id": "c-group",
+          "limit": 3,
+          "before_message_id": "$absent"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "messages": [
+              {
+                "message_id": "h10",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "c-group",
+                  "type": "group",
+                  "title": "Grupo Test"
+                },
+                "date": 1795800100,
+                "text": "what did I miss?"
+              },
+              {
+                "message_id": "h9",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "c-group",
+                  "type": "group",
+                  "title": "Grupo Test"
+                },
+                "date": 1795800090,
+                "text": "the deploy is at five"
+              },
+              {
+                "message_id": "h8",
+                "from": {
+                  "id": "bot:b1",
+                  "name": "pepi",
+                  "is_bot": true
+                },
+                "chat": {
+                  "id": "c-group",
+                  "type": "group",
+                  "title": "Grupo Test"
+                },
+                "date": 1795800080,
+                "text": "Noted."
+              }
+            ],
+            "has_more": true
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getChatHistory",
+        "body": {
+          "chat_id": "c-group",
+          "limit": 3,
+          "before_message_id": "h8"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "messages": [
+              {
+                "message_id": "h7",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "c-group",
+                  "type": "group",
+                  "title": "Grupo Test"
+                },
+                "date": 1795800070,
+                "text": "who is on call?"
+              }
+            ],
+            "has_more": true
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getChatHistory",
+        "body": {
+          "chat_id": "c-group",
+          "limit": 3,
+          "before_message_id": "h7"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "messages": [
+              {
+                "message_id": "h4",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "c-group",
+                  "type": "group",
+                  "title": "Grupo Test"
+                },
+                "date": 1795800040,
+                "text": "morning"
+              },
+              {
+                "message_id": "h3",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "c-group",
+                  "type": "group",
+                  "title": "Grupo Test"
+                },
+                "date": 1795800030,
+                "text": "hi all"
+              },
+              {
+                "message_id": "h2",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "c-group",
+                  "type": "group",
+                  "title": "Grupo Test"
+                },
+                "date": 1795800020,
+                "text": "first!"
+              }
+            ],
+            "has_more": true
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getChatHistory",
+        "body": {
+          "chat_id": "c-group",
+          "limit": 3,
+          "before_message_id": "h2"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "messages": [
+              {
+                "message_id": "h1",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "c-group",
+                  "type": "group",
+                  "title": "Grupo Test"
+                },
+                "date": 1795800010,
+                "text": "welcome to the group"
+              }
+            ],
+            "has_more": false
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": [],
+    "historySeen": [
+      {
+        "updateId": 5,
+        "messageIds": [
+          "h10",
+          "h9",
+          "h8",
+          "h7",
+          "h4",
+          "h3",
+          "h2",
+          "h1"
+        ]
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

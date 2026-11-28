@@ -135,6 +135,18 @@ export interface BotIdentity {
 export type ChatAction = "typing";
 
 /**
+ * One page of `getChatHistory`, newest message first (G16).
+ *
+ * A page can hold fewer messages than the limit while `hasMore` is true: the
+ * server can drop a message after counting the page (an attachment whose files
+ * are gone). Only `hasMore` says whether older messages remain.
+ */
+export interface ChatHistoryPage {
+  messages: BotMessage[];
+  hasMore: boolean;
+}
+
+/**
  * What `getWebhookInfo` reports.
  *
  * An empty `state` means the bot has no destination registered and is still
@@ -207,6 +219,11 @@ export interface WireBotMessage {
   mentions?: { user_id: UserID; name?: string }[];
   mentioned?: boolean;
   reply_to_message?: { message_id: MessageID; from?: WireUser; text?: string };
+}
+
+export interface WireChatHistory {
+  messages?: WireBotMessage[];
+  has_more?: boolean;
 }
 
 export interface WireMemberState {

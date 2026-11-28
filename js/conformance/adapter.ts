@@ -33,6 +33,11 @@ export interface BotUnderTest {
    * (SCHEMA.md, `attachmentsSeen`). Absent when the bot has no such handler.
    */
   readonly attachmentsSeen?: readonly Json[];
+  /**
+   * Every history read, in order: the ids the iterator yielded, newest first
+   * (SCHEMA.md, `historySeen`). Absent when the bot reads no history.
+   */
+  readonly historySeen?: readonly { updateId: number; messageIds: string[] }[];
 }
 
 export interface BotUnderTestOptions {

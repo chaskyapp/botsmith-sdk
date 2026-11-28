@@ -1,0 +1,83 @@
+{
+  "id": "g17-malformed-reaction-key-is-rejected-without-a-request",
+  "contractVersion": "1.0",
+  "guarantee": "G17",
+  "title": "A reaction that is neither an emoji nor a canonical key is refused by the SDK before any request",
+  "why": "An author who copies a key from somewhere else may write it in lower case. The server accepts only the canonical form and answers 400 INVALID_CODE_POINT, but read as text that string is a valid list of code points, so an SDK that converted it would react with the literal characters 0x1f44d instead of a thumbs up and nobody would notice. A string that looks like a key and is not canonical is refused locally, naming INVALID_CODE_POINT, and nothing is sent: the same rule as G6 and G15, never spend a request to be told what the SDK already knew.",
+  "bot": {
+    "transport": "polling",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "react": "0x1f44d"
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "c-group",
+                  "type": "group",
+                  "title": "Grupo Test"
+                },
+                "date": 1795800095,
+                "text": "we shipped it"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": [
+      {
+        "contains": "INVALID_CODE_POINT"
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

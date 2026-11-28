@@ -2,7 +2,7 @@ import { ChaskyBotClient, type ChaskyBotClientOptions } from "./client.js";
 import { ChaskyUsageError, classify, retryDelayMs } from "./errors.js";
 import type { InputFile } from "./files.js";
 import { polling, sleep, type Transport } from "./polling.js";
-import type { BotMessage, ChatID, MessageID, Update, UserID } from "./types.js";
+import type { BotMessage, ChatHistoryPage, ChatID, MessageID, Update, UserID } from "./types.js";
 
 export interface Context {
   readonly update: Update;
@@ -19,6 +19,14 @@ export interface Context {
   replyWithDocument(document: InputFile, options?: DocumentReplyOptions): Promise<BotMessage>;
   /** Explicit on purpose — the runtime never sends a chat action by itself. */
   typing(): Promise<void>;
+  /**
+   * setMessageReaction on this update's message: an emoji, a canonical key,
+   * or `""` to remove. A transient failure is retried; the call is idempotent
+   * (G17).
+   */
+  react(reaction: string): Promise<void>;
+  /** This chat's history, page by page, newest first (G16). */
+  history(options?: { limit?: number }): AsyncGenerator<ChatHistoryPage, void, undefined>;
 }
 
 export interface ReplyOptions {
@@ -158,6 +166,18 @@ export function createBot(options: CreateBotOptions): Bot {
       typing: async () => {
         await client.sendChatAction({ chatId: message.chat.id, action: "typing" }, controller?.signal);
       },
+      react: async (reaction) => {
+        await withRetry(
+          (signal) =>
+            client.setMessageReaction({ chatId: message.chat.id, messageId: message.messageId, reaction }, signal),
+          { attempts: sendAttempts, signal: controller?.signal, onError: emitError },
+        );
+      },
+      history: (historyOptions) =>
+        client.chatHistoryPages(
+          { chatId: message.chat.id, ...(historyOptions?.limit !== undefined ? { limit: historyOptions.limit } : {}) },
+          controller?.signal,
+        ),
     };
   }
 
@@ -220,14 +240,25 @@ export function createBot(options: CreateBotOptions): Bot {
  */
 async function sendWithRetry(
   send: (options: { idempotencyKey: string; signal?: AbortSignal }) => Promise<BotMessage>,
-  options: { attempts: number; signal?: AbortSignal | undefined; onError: (error: unknown) => void },
+  options: RetryOptions,
 ): Promise<BotMessage> {
   const idempotencyKey = newIdempotencyKey();
+  return withRetry((signal) => send({ idempotencyKey, ...(signal ? { signal } : {}) }), options);
+}
+
+interface RetryOptions {
+  attempts: number;
+  signal?: AbortSignal | undefined;
+  onError: (error: unknown) => void;
+}
+
+/** Retries the transient (G7, G11); anything else is thrown at once. */
+async function withRetry<T>(call: (signal: AbortSignal | undefined) => Promise<T>, options: RetryOptions): Promise<T> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= options.attempts; attempt++) {
     if (options.signal?.aborted) break;
     try {
-      return await send({ idempotencyKey, ...(options.signal ? { signal: options.signal } : {}) });
+      return await call(options.signal);
     } catch (error) {
       lastError = error;
       if (classify(error, "call") !== "transient") throw error;

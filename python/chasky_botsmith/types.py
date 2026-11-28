@@ -141,6 +141,19 @@ class BotMessage:
 
 
 @dataclass(frozen=True, slots=True)
+class ChatHistoryPage:
+    """One page of ``get_chat_history``, newest message first (G16).
+
+    A page can hold fewer messages than the limit while ``has_more`` is true:
+    the server drops what a bot cannot read after counting the page. Only
+    ``has_more`` says whether older messages remain.
+    """
+
+    messages: tuple[BotMessage, ...]
+    has_more: bool
+
+
+@dataclass(frozen=True, slots=True)
 class ChatMemberState:
     """The bot's standing in a chat. ``status`` is free text, like Chat.type."""
 
