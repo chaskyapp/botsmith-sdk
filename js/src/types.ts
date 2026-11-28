@@ -138,8 +138,8 @@ export type ChatAction = "typing";
  * One page of `getChatHistory`, newest message first (G16).
  *
  * A page can hold fewer messages than the limit while `hasMore` is true: the
- * server drops what a bot cannot read after counting the page. Only `hasMore`
- * says whether older messages remain.
+ * server can drop a message after counting the page (an attachment whose files
+ * are gone). Only `hasMore` says whether older messages remain.
  */
 export interface ChatHistoryPage {
   messages: BotMessage[];

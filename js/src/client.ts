@@ -220,7 +220,7 @@ export class ChaskyBotClient {
    * loop; no request is made for a page that is not asked for.
    */
   async *chatHistoryPages(
-    params: Omit<GetChatHistoryParams, "beforeMessageId"> & { beforeMessageId?: MessageID | undefined },
+    params: GetChatHistoryParams,
     signal?: AbortSignal,
   ): AsyncGenerator<ChatHistoryPage, void, undefined> {
     let before = params.beforeMessageId;
