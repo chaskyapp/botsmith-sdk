@@ -138,6 +138,7 @@ async def run_case(
     if bot is not None:
         failures.extend(_check_assertions(case, bot, second_start_rejected, stop_duration))
         failures.extend(_check_attachments_seen(case, bot, base_url))
+        failures.extend(_check_history_seen(case, bot))
     return failures
 
 
@@ -151,6 +152,18 @@ def _check_attachments_seen(case: dict[str, Any], bot: BotUnderTest, base_url: s
     if expected == actual:
         return []
     return [Failure("assert.attachmentsSeen", f"expected {expected}, got {actual}")]
+
+
+def _check_history_seen(case: dict[str, Any], bot: BotUnderTest) -> list[Failure]:
+    """Exact, in order: a repeated or a missing id is the defect (G16)."""
+    want = case.get("assert", {}).get("historySeen")
+    if want is None:
+        return []
+    expected = _canonical(want)
+    actual = _canonical(getattr(bot, "history_seen", []))
+    if expected == actual:
+        return []
+    return [Failure("assert.historySeen", f"expected {expected}, got {actual}")]
 
 
 def _canonical(value: Any) -> str:

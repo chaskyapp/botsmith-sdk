@@ -21,6 +21,7 @@ class SDKBot:
         self.errors: list[ReportedError] = []
         self.warnings: list[str] = []
         self.attachments_seen: list[dict[str, Any]] = []
+        self.history_seen: list[dict[str, Any]] = []
         self._task: asyncio.Task[None] | None = None
 
         spec = options.handler
@@ -59,6 +60,13 @@ class SDKBot:
             update_id = event.update.update_id
             if update_id in (spec.get("throwOnUpdateIds") or []):
                 raise RuntimeError(f"handler failed on update {update_id}")
+            if spec.get("readHistory"):
+                message_ids: list[str] = []
+                async for page in event.history(limit=spec["readHistory"]["limit"]):
+                    message_ids.extend(m.message_id for m in page.messages)
+                self.history_seen.append({"updateId": update_id, "messageIds": message_ids})
+            if spec.get("react") is not None:
+                await event.react(spec["react"])
             if spec.get("kind") == "noop":
                 return
             if document is not None:

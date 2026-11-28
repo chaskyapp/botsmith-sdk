@@ -6,7 +6,7 @@ import asyncio
 import re
 import uuid
 from dataclasses import dataclass, field
-from typing import Awaitable, Callable, Mapping
+from typing import AsyncIterator, Awaitable, Callable, Mapping, TypeVar
 
 import httpx
 
@@ -14,7 +14,7 @@ from .client import Client
 from .files import InputFile
 from .errors import UsageError, classify, retry_delay
 from .polling import Polling, Transport, TransportDeps, _backoff
-from .types import BotMessage, ChatID, MessageID, Update, UserID
+from .types import BotMessage, ChatHistoryPage, ChatID, MessageID, Update, UserID
 
 
 @dataclass(slots=True)
@@ -73,7 +73,30 @@ class Event:
                 idempotency_key=key,
             )
 
-        return await _with_retry(send, attempts=self._attempts, on_error=self._on_error)
+        return await _with_key_retry(send, attempts=self._attempts, on_error=self._on_error)
+
+    async def react(self, reaction: str) -> None:
+        """Set the bot's reaction on this update's message: an emoji, a
+        canonical key, or ``""`` to remove it.
+
+        A transient failure is retried; no Idempotency-Key is needed because
+        asking for the reaction the bot already has changes nothing (G17).
+        """
+
+        async def call() -> bool:
+            return await self.client.set_message_reaction(
+                chat_id=self.chat_id, message_id=self.message.message_id, reaction=reaction
+            )
+
+        await _with_retry(call, attempts=self._attempts, on_error=self._on_error)
+
+    def history(self, *, limit: int | None = None) -> AsyncIterator[ChatHistoryPage]:
+        """This chat's history, page by page, newest first (G16)::
+
+            async for page in event.history(limit=50):
+                ...
+        """
+        return self.client.chat_history_pages(chat_id=self.chat_id, limit=limit)
 
     async def typing(self) -> None:
         """Explicit on purpose: the runtime never sends a chat action itself.
@@ -259,21 +282,38 @@ async def _send_with_retry(
             idempotency_key=key,
         )
 
-    return await _with_retry(send, attempts=attempts, on_error=on_error)
+    return await _with_key_retry(send, attempts=attempts, on_error=on_error)
 
 
-async def _with_retry(
+async def _with_key_retry(
     send: Callable[[str], Awaitable[BotMessage]],
     *,
     attempts: int,
     on_error: Callable[[BaseException], None],
 ) -> BotMessage:
-    """One logical send: one key, the same on every attempt."""
+    """One logical send: one key, generated once, the same on every attempt."""
     key = str(uuid.uuid4())
+
+    async def call() -> BotMessage:
+        return await send(key)
+
+    return await _with_retry(call, attempts=attempts, on_error=on_error)
+
+
+_T = TypeVar("_T")
+
+
+async def _with_retry(
+    call: Callable[[], Awaitable[_T]],
+    *,
+    attempts: int,
+    on_error: Callable[[BaseException], None],
+) -> _T:
+    """Retry the transient (G7, G11); anything else is raised at once."""
     last_error: BaseException | None = None
     for attempt in range(1, attempts + 1):
         try:
-            return await send(key)
+            return await call()
         except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001 - classify decides
@@ -283,7 +323,7 @@ async def _with_retry(
             if attempt == attempts:
                 break
             on_error(error)
-            # A 429 says how long to wait (G11); the key above stays the same.
+            # A 429 says how long to wait (G11).
             await asyncio.sleep(retry_delay(error, _backoff(attempt, 0.25, 4.0)))
     assert last_error is not None
     raise last_error

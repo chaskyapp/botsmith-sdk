@@ -62,6 +62,14 @@ MENTION_NOT_A_MEMBER = "MENTION_NOT_A_MEMBER"
 TOO_MANY_MENTIONS = "TOO_MANY_MENTIONS"
 #: 429: wait ``retry_after`` seconds. The runtime already does (G11).
 TOO_MANY_REQUESTS = "TOO_MANY_REQUESTS"
+#: 404 from get_chat_history or set_message_reaction: the message does not
+#: exist, was deleted, belongs to another chat, or predates the bot in a group
+#: whose history mode is ``since_join``.
+MESSAGE_NOT_FOUND = "MESSAGE_NOT_FOUND"
+#: 400 from set_message_reaction: the reaction is not a canonical code-point
+#: key. The SDK converts emoji itself and refuses a malformed key before
+#: sending, with a ``UsageError`` that starts with this code (G17).
+INVALID_CODE_POINT = "INVALID_CODE_POINT"
 
 ErrorClass = Literal["terminal", "business", "transient"]
 ErrorSource = Literal["poll", "call"]
