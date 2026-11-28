@@ -119,7 +119,7 @@ for that group:
 | Choice | Values | What it means |
 |---|---|---|
 | Read mode | `all`, `mentions` | Every message from a person, or only the ones that mention the bot, reply to one of its messages, or are a command (`/start`, or `/start@its_username` — never `/start@another_bot`) |
-| History | `full`, `since_join` | Whether it may see what was said before it joined (the history method arrives later) |
+| History | `full`, `since_join` | Whether it may read, and react to, what was said before it joined (see [History and reactions](#history-and-reactions)) |
 
 At most 10 bots per group. Messages from bots never reach a bot, in a group or
 in a 1:1, so two bots cannot answer each other forever.
@@ -251,6 +251,50 @@ its bytes from the start every time it is called.
 | 400 | `FILE_REQUIRED` | No file, or an empty one (the SDK refuses it first) |
 | 400 | `UNSUPPORTED_FILE_TYPE` | A type outside the list above, detected from the bytes |
 | 503 | `FILE_UPLOAD_UNAVAILABLE` | The environment has no file storage |
+
+## History and reactions
+
+**Reading what was said.** `getChatHistory` returns one page of a chat's
+messages, **newest first**, in the same shape as the messages in updates. It
+works in a 1:1 and in groups where the bot is an active member. In a group
+whose history mode is `since_join` it returns nothing from before the bot
+joined; with `full`, everything. Messages from the bot itself are included.
+
+The page iterator walks every page for you: it sends the `messageId` of the
+last message of each page as the next cursor and stops only when the server
+says `has_more: false` (G16). A page can be **shorter than the limit while more
+remain**, so do not stop on a short page if you page by hand. Pages hold up to
+100 messages (50 by default); a larger limit is clamped with a warning. Break
+out of the loop to stop early: a page you do not ask for is never requested.
+
+**Reacting.** `setMessageReaction` leaves the bot's reaction on a message,
+replacing the one it had; an empty string removes it. A bot has at most one
+reaction per message, and asking for the one it already has changes nothing,
+so the shortcut retries a transient failure safely. The bot can react to what
+it can read: in a `since_join` group, a message from before it joined answers
+`404 MESSAGE_NOT_FOUND`.
+
+Reactions travel as a **code-point key**, never as the emoji: `👍🏽` is
+`0x1F44D 0x1F3FD`, `❤️` is `0x2764 0xFE0F`. Pass the emoji and the SDK
+converts it; a key already in that form passes through. What cannot be a key
+is refused by the SDK before any request, with a usage error naming
+`INVALID_CODE_POINT` (G17): a string that starts with `0x` but is not exactly
+that form (`0x1f44d`), more than 16 code points, control or bidirectional
+characters.
+
+| | TypeScript | Go | Python |
+|---|---|---|---|
+| Every page of this chat | `for await (const page of ctx.history({ limit }))` | `pager := e.History(limit); for pager.Next(ctx) { pager.Page() }`, then `pager.Err()` | `async for page in event.history(limit=...)` |
+| One page, raw | `client.getChatHistory({ chatId, beforeMessageId, limit })` | `client.GetChatHistory(ctx, chaskybot.ChatHistoryParams{ChatID: id, BeforeMessageID: m, Limit: n})` | `await client.get_chat_history(chat_id=..., before_message_id=..., limit=...)` |
+| React to this message | `ctx.react("👍")` | `e.React(ctx, "👍")` | `await event.react("👍")` |
+| React, raw | `client.setMessageReaction({ chatId, messageId, reaction })` | `client.SetMessageReaction(ctx, chatID, messageID, reaction)` | `await client.set_message_reaction(chat_id=..., message_id=..., reaction=...)` |
+| Emoji to key | `reactionKey("👍")` | `chaskybot.ReactionKey("👍")` | `reaction_key("👍")` |
+
+| Code | Description | When |
+|---|---|---|
+| 400 | `INVALID_CODE_POINT` | The reaction is not a canonical key (the SDK refuses it first) |
+| 403 | `BOT_NOT_A_MEMBER` | A group where the bot is not an active member |
+| 404 | `MESSAGE_NOT_FOUND` | The message or the history cursor does not exist, was deleted, is from another chat, or predates the bot in a `since_join` group |
 
 ## Decisions
 
