@@ -20,3 +20,7 @@ Repository = "https://github.com/chaskyapp/botsmith-sdk"
 
 [tool.hatch.build.targets.wheel]
 packages = ["chasky_botsmith_admin"]
+
+[tool.hatch.build.targets.sdist]
+# The sdist ships the same package as the wheel and nothing else.
+only-include = ["chasky_botsmith_admin"]

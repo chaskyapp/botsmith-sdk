@@ -26,3 +26,9 @@ Repository = "https://github.com/chaskyapp/botsmith-sdk"
 # The bot runtime only. Administration ships as a separate distribution,
 # chasky-botsmith-sdk-admin, so a bot author never installs it by accident.
 packages = ["chasky_botsmith"]
+
+[tool.hatch.build.targets.sdist]
+# The sdist ships the same package as the wheel and nothing else. Without this,
+# hatch packs the whole directory: the admin client in admin/ and the
+# conformance runner would ride along in the bot runtime's source release.
+only-include = ["chasky_botsmith"]
