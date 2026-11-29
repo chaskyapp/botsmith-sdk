@@ -1,6 +1,6 @@
 {
   "name": "@chasky/botsmith-sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Client SDK for the Chasky Bot API",
   "type": "module",
   "engines": {
