@@ -109,6 +109,23 @@ conformance, publishes, and posts to Discord.
   fail on permissions again. The connection **cannot be edited afterwards**: to
   change it, delete it and create it again.
 
+  **A new connection expires unless a publish validates it.** npm shows it as
+  *Pending validation* with a short deadline (two days, as of 2026-11), and only a publish through
+  it counts. If the deadline passes, the status turns *Expired* and the workflow
+  fails in "Publish with trusted publishing" with **`ENEEDAUTH`** ("This command
+  requires you to be logged in"), which reads like a missing login, not an
+  expired setting. That is what happened between 0.1.0, which shipped with the
+  token, and 0.2.0. The fix is to delete the expired connection, create it again
+  with the same values, and rerun the failed job **before the new deadline**:
+
+  ```bash
+  gh run rerun <run-id> -R chaskyapp/botsmith-sdk --failed
+  ```
+
+  Rerunning is safe: the job publishes nothing until npm accepts the credential.
+  So create the connection right before the release that will use it, not weeks
+  ahead.
+
   Finally **delete the secret**, revoke the token, and set *Publishing access* to
   *require 2FA and disallow bypass-2FA tokens*; trusted publishers keep working
   under that setting. From the next release on, no token exists — which is the
@@ -144,13 +161,30 @@ go test ./conformance/ -count=1 -v | grep -c '^    --- PASS'
 
 ```bash
 # TypeScript — the adapter imports ../src/. Point it at the package instead.
+V=0.2.0                                              # the version just published
 B=$(mktemp -d) && cp -R conformance "$B/conformance" && cp -R js "$B/js"
-cd "$B/js" && npm install @chasky/botsmith-sdk
-# in conformance/sdk-adapter.ts, replace the three ../src/*.js imports with:
-#   import { createBot, ChaskyApiError, polling, type Bot } from "@chasky/botsmith-sdk";
-grep -n '\.\./src/' conformance/sdk-adapter.ts       # must print nothing
+cd "$B/js" && rm -rf node_modules dist
+# The copy is still named @chasky/botsmith-sdk and has "exports", so Node resolves
+# that name to the copy ITSELF (package self-reference) before node_modules.
+# Rename it, or the import below means ./dist, not the registry.
+npm pkg set name=botsmith-sdk-probe && npm install
+# --prefer-online: right after a publish, npm's local cache can still answer
+# ETARGET "No matching version" for a version the registry already serves.
+npm install --prefer-online "@chasky/botsmith-sdk@$V"
+# Every ../src/ import becomes the package (the index exports all of them), and
+# src/ goes away so nothing can quietly fall back to it.
+sed -E -i.bak 's#"\.\./src/[A-Za-z-]+\.js"#"@chasky/botsmith-sdk"#' conformance/sdk-adapter.ts
+rm -rf src conformance/sdk-adapter.ts.bak
+grep -rn '\.\./src/' conformance/                    # must print nothing
+npm ls @chasky/botsmith-sdk                          # must show @chasky/botsmith-sdk@$V
+node --input-type=module -e 'console.log(import.meta.resolve("@chasky/botsmith-sdk"))'
+                                                     # must be under node_modules/
 npx tsx conformance/run.ts
 ```
+
+The admin adapter still imports `../admin/src/`. That is expected until
+`@chasky/botsmith-sdk-admin` is published, and it is why `js/admin` stays in the
+copy.
 
 ```bash
 # Python — the runner imports by module name, so the danger is sys.path: run it
@@ -165,9 +199,9 @@ cd "$B/python" && python3 -m venv .venv
 .venv/bin/python -m unittest conformance.test_conformance -v
 ```
 
-**Check where the SDK came from before believing the result.** `go list -m` and
-`chasky_botsmith.__file__` are the evidence; a green run proves nothing about the
-release if the import quietly resolved to the repo.
+**Check where the SDK came from before believing the result.** `go list -m`,
+`import.meta.resolve` and `chasky_botsmith.__file__` are the evidence; a green run
+proves nothing about the release if the import quietly resolved to the repo.
 
 **Count the cases too.** Go prints `ok` for a package that ran zero cases, and
 unittest reports "3 tests" where there are 34 — it groups them. Count `--- PASS`
