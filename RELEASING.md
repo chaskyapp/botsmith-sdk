@@ -170,13 +170,15 @@ cd "$B/python" && python3 -m venv .venv
 release if the import quietly resolved to the repo.
 
 **Count the cases too.** Go prints `ok` for a package that ran zero cases, and
-unittest reports "3 tests" where there are 21 — it groups them. Count `--- PASS`
-lines, or load the cases and print `len`. Expect **21**.
+unittest reports "3 tests" where there are 34 — it groups them. Count `--- PASS`
+lines, or load the cases and print `len`. Expect **34**, the number of files in
+`conformance/cases/` (`ls conformance/cases | wc -l`); it grows with the
+contract, so check it rather than trust this page.
 
 **Administration is only half covered** until the admin packages are published:
 in npm and PyPI the M cases run against the repo, since the runner needs a client
 that does not exist in the registry yet. Go is the exception — admin travels in
-the same module, so all 21 come from the proxy. Rerun this after the admin
+the same module, so all 34 come from the proxy. Rerun this after the admin
 releases and all three are covered end to end.
 
 The sections below are the manual fallback, for when the workflow cannot run.
@@ -199,6 +201,16 @@ Conformance is the gate. All three must be green, against the **shared** cases:
 cd js     && npm run typecheck && npm run conformance
 cd go     && go vet ./... && go test ./conformance/ -count=1
 cd python && .venv/bin/python -m unittest conformance.test_conformance
+```
+
+The Python runner imports **both** distributions — the M cases drive
+`chasky_botsmith_admin` — so the venv needs `python/admin` too. Without it the
+suite does not start: it fails on import, before any case runs. Once, from
+`python/`:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -e ".[dev]" -e admin
 ```
 
 `-count=1` is not optional for Go: its test cache does not hash the shared case
