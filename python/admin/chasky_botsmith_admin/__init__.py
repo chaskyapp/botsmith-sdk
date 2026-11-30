@@ -44,6 +44,7 @@ from .facade import CreateBotParams, CreateBotResult
 from .errors import AdminCode, AdminError, AdminTransportError, DeveloperKey, as_developer_key
 from .types import (
     BotView,
+    BoundWebhook,
     Capability,
     CommandKind,
     CommandResult,
@@ -55,10 +56,12 @@ from .types import (
     OperationReceipt,
     Page,
     SecretReveal,
+    WebhookRebindResult,
 )
 
 __all__ = [
     "BotView",
+    "BoundWebhook",
     "Capability",
     "CommandKind",
     "CommandParams",
@@ -80,4 +83,5 @@ __all__ = [
     "Page",
     "PageParams",
     "SecretReveal",
+    "WebhookRebindResult",
 ]

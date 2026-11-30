@@ -19,8 +19,10 @@ from .types import (
     GrantView,
     Page,
     SecretReveal,
+    WebhookRebindResult,
     bot_from_wire,
     event_from_wire,
+    rebind_result_from_wire,
 )
 
 
@@ -195,6 +197,27 @@ class AdminClient:
 
         return await _create_bot(self, params)
 
+    async def rebind(self, *, from_: str, to: str | None = None) -> WebhookRebindResult:
+        """Bind every webhook on the key ``from_`` to another key, so ``from_``
+        can be revoked without suspending any of them.
+
+        Keys are named by their preview (``sk_`` + 6 hex). Only the bound key
+        changes: the URL, the secret, the state and the delivery in flight stay
+        as they are, so a rotation cuts nothing. With a developer key, call it
+        authenticated with the NEW key and leave ``to`` unset: the destination is
+        the key itself, and naming any other answers 403 WEBHOOK_KEY_MISMATCH.
+
+        ``from_`` carries the underscore because ``from`` is a keyword. A
+        ``409 WEBHOOK_KEY_REVOKED`` still carries what moved, on
+        ``AdminError.rebound``.
+        """
+        # ``to`` only when set: json.dumps would write None as null, which the
+        # server rejects, and with a key an omitted ``to`` means "to me".
+        body: dict[str, Any] = {"from": from_}
+        if to is not None:
+            body["to"] = to
+        return rebind_result_from_wire(await self._request("POST", "/webhooks/rebind", body=body))
+
     async def grant(self, target_id: str, *, enabled: bool, expected_revision: int,
                     operation_id: str | None = None) -> GrantView:
         body = {
@@ -255,6 +278,14 @@ class AdminClient:
             ) from error
 
         if not isinstance(envelope, dict) or not envelope.get("ok"):
-            code = ((envelope or {}).get("error") or {}).get("code")
-            raise AdminError(code_for(code, response.status_code), response.status_code, label)
+            code = code_for(((envelope or {}).get("error") or {}).get("code"), response.status_code)
+            # The one failure that carries data: a rebind whose destination key
+            # was revoked mid-call answers 409 with the same data a success does.
+            data = (envelope or {}).get("data") if isinstance(envelope, dict) else None
+            rebound = (
+                rebind_result_from_wire(data)
+                if code == "WEBHOOK_KEY_REVOKED" and isinstance(data, dict)
+                else None
+            )
+            raise AdminError(code, response.status_code, label, rebound)
         return envelope.get("data") or {}

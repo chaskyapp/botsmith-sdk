@@ -59,6 +59,9 @@ class SDKManagement:
                     access_lost=error.access_lost,
                 )
             )
+            # What a failed call still handed back: a rebind's 409 keeps what moved.
+            if error.rebound is not None:
+                self.results.append(error.rebound)
         except Exception as error:  # noqa: BLE001
             self.errors.append(ReportedAdminError(message=str(error)))
 
@@ -90,6 +93,8 @@ class SDKManagement:
             )
         if method == "developerKeys":
             return await self._client.developer_keys()
+        if method == "rebind":
+            return await self._client.rebind(from_=str(args["from"]), to=args.get("to"))
         if method == "grant":
             return await self._client.grant(
                 str(args["targetId"]),

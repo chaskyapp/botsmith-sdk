@@ -42,6 +42,10 @@ class WebhookInfo:
     last_error_message: str | None = None
     #: Empty while polling.
     state: str | None = None
+    #: The preview (``sk_`` + 6 hex) of the developer key that registered the
+    #: webhook — never the key or its hash. Revoking that key suspends the
+    #: webhook with ``WEBHOOK_KEY_REVOKED``.
+    developer_key_preview: str | None = None
 
 
 def webhook_info_from_wire(raw: dict[str, Any]) -> WebhookInfo:
@@ -53,6 +57,7 @@ def webhook_info_from_wire(raw: dict[str, Any]) -> WebhookInfo:
         last_error_at=datetime.fromtimestamp(last_error, tz=timezone.utc) if last_error else None,
         last_error_message=raw.get("last_error_message") or None,
         state=raw.get("state") or None,
+        developer_key_preview=raw.get("developer_key_preview") or None,
     )
 
 
