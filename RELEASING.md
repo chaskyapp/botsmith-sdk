@@ -204,7 +204,7 @@ cd "$B/python" && python3 -m venv .venv
 proves nothing about the release if the import quietly resolved to the repo.
 
 **Count the cases too.** Go prints `ok` for a package that ran zero cases, and
-unittest reports "3 tests" where there are 37 — it groups them. Count `--- PASS`
+unittest reports "4 tests" where there are 37 — it groups them. Count `--- PASS`
 lines, or load the cases and print `len`. Expect **37**, the number of files in
 `conformance/cases/` (`ls conformance/cases | wc -l`); it grows with the
 contract, so check it rather than trust this page.

@@ -1,5 +1,3 @@
-import type { WebhookRebindResult } from "./types.js";
-
 /**
  * Admin errors are a SEPARATE type from the runtime's, and that separation
  * is requirement R-B in §6 of the contract, not a stylistic choice.
@@ -10,6 +8,8 @@ import type { WebhookRebindResult } from "./types.js";
  * eviction war. With two types, that `if` does not compile against the wrong
  * surface.
  */
+
+import type { RebindResult } from "./types.js";
 
 /** The envelope's string codes. Unlike the runtime, the code IS a string here. */
 export type AdminCode =
@@ -22,14 +22,16 @@ export type AdminCode =
   | "TOO_MANY_ATTEMPTS"
   | "UNAVAILABLE"
   | "RECOVERY_REQUIRED"
-  // The key a webhook is bound to (server delta 26).
-  | "WEBHOOK_KEY_REQUIRED"
-  | "WEBHOOK_KEY_NONE"
-  | "WEBHOOK_KEY_NOT_FOUND"
+  /** `rebind` with a developer key that names another key as `to`. Not lost access. */
   | "WEBHOOK_KEY_MISMATCH"
+  /** `rebind` with `from` equal to `to`. */
   | "WEBHOOK_KEY_SAME"
+  /** The preview does not resolve to a key of the caller. */
+  | "WEBHOOK_KEY_NOT_FOUND"
+  /** `rebind` from a session without `to`. A developer key never gets it. */
+  | "WEBHOOK_KEY_REQUIRED"
+  /** The target key was revoked while `rebind` moved webhooks onto it. See {@link AdminError.result}. */
   | "WEBHOOK_KEY_REVOKED"
-  | "WEBHOOK_KEY_MISSING"
   | "UNKNOWN";
 
 export class AdminError extends Error {
@@ -37,20 +39,20 @@ export class AdminError extends Error {
   readonly status: number;
   readonly method: string;
   /**
-   * Only on a rebind answered `409 WEBHOOK_KEY_REVOKED`: the destination key was
-   * revoked while the webhooks moved, and these are the ones that DID move.
-   * They are now bound to a dead key and will be suspended within seconds, so
-   * they have to be moved again — which the code alone would not say.
+   * What a `rebind` moved before it failed. Set only on `WEBHOOK_KEY_REVOKED`:
+   * the target key was revoked mid-call, so these webhooks ARE bound to it now
+   * and the server suspends them within seconds. Move them again to a live
+   * key, then reactivate them.
    */
-  readonly rebound: WebhookRebindResult | undefined;
+  readonly result: RebindResult | undefined;
 
-  constructor(code: AdminCode, status: number, method: string, rebound?: WebhookRebindResult) {
+  constructor(code: AdminCode, status: number, method: string, result?: RebindResult) {
     super(`${method} failed: ${code}`);
     this.name = "AdminError";
     this.code = code;
     this.status = status;
     this.method = method;
-    this.rebound = rebound;
+    this.result = result;
   }
 
   /**

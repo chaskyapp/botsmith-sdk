@@ -167,9 +167,10 @@ export interface WebhookInfo {
   /** Empty means polling. */
   state?: "active" | "suspended";
   /**
-   * The preview (`sk_` + 6 hex) of the developer key that registered the
-   * webhook — never the key or its hash. Revoking that key suspends the webhook
-   * with `WEBHOOK_KEY_REVOKED`.
+   * The preview (`sk_` and six hex) of the developer key the webhook was
+   * registered with: which key a rotation has to move it off. Never the key
+   * and never its hash. Revoking that key suspends the webhook with
+   * `WEBHOOK_KEY_REVOKED`.
    */
   developerKeyPreview?: string;
 }

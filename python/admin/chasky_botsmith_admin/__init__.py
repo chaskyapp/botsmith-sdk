@@ -55,8 +55,8 @@ from .types import (
     GrantView,
     OperationReceipt,
     Page,
+    RebindResult,
     SecretReveal,
-    WebhookRebindResult,
 )
 
 __all__ = [
@@ -82,6 +82,6 @@ __all__ = [
     "OperationReceipt",
     "Page",
     "PageParams",
+    "RebindResult",
     "SecretReveal",
-    "WebhookRebindResult",
 ]

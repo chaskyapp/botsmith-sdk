@@ -60,9 +60,11 @@ func (m *sdkManagement) Invoke(ctx context.Context, method string, args map[stri
 	result, err := m.call(ctx, method, args)
 	if err != nil {
 		m.errs = append(m.errs, toReportedManagement(err))
-		// What a failed call still handed back: a rebind's 409 keeps what moved.
-		if rebound, ok := result.(admin.WebhookRebindResult); ok && rebound.Moved > 0 {
-			m.results = append(m.results, rebound)
+		// A failure that still did something: Rebind's WEBHOOK_KEY_REVOKED
+		// returns the webhooks it moved next to the error, and they must reach
+		// the caller (M6).
+		if moved, ok := result.(admin.RebindResult); ok && len(moved.Bots) > 0 {
+			m.results = append(m.results, moved)
 		}
 		return
 	}

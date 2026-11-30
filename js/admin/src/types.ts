@@ -138,36 +138,23 @@ export interface CommandResult {
   recoveryRequired?: boolean;
 }
 
-/**
- * A bot whose webhook is bound to a developer key, as its owner sees it. Never
- * the URL, the secret or the key's hash.
- */
+/** A bot whose webhook a `rebind` moved. */
 export interface BoundWebhook {
   id: string;
   name: string;
   username: string;
+  /** The webhook's own state, which a rebind does not change. */
   webhookState: string;
 }
 
-export interface RebindParams {
-  /** The preview (`sk_` + 6 hex) of the key the webhooks are bound to now. */
-  from: string;
-  /**
-   * The preview of the key to bind them to. With a developer key, omit it: the
-   * destination is the key that authenticates, and naming any other answers
-   * `403 WEBHOOK_KEY_MISMATCH`. With a session it is required.
-   */
-  to?: string | undefined;
-}
-
 /**
- * What a rebind moved. `bots` lists only the bots moved by THIS call: repeating
- * it answers `moved: 0`, because nothing is bound to `from` any more.
+ * What `rebind` reports: how many webhooks it moved and which ones. Only the
+ * bots moved by THIS call — repeating it moves none and answers `moved: 0`.
  */
-export interface WebhookRebindResult {
+export interface RebindResult {
   moved: number;
   bots: BoundWebhook[];
-  /** `WEBHOOK_KEY_REBOUND` when `moved > 0`. A code, not text. */
+  /** `WEBHOOK_KEY_REBOUND` when `moved > 0`. A code, not rendered text. */
   messageCode?: string;
 }
 

@@ -148,49 +148,6 @@ class DeveloperKeyView:
 
 
 @dataclass(frozen=True, slots=True)
-class BoundWebhook:
-    """A bot whose webhook is bound to a developer key, as its owner sees it.
-
-    Never the URL, the secret or the key's hash.
-    """
-
-    id: str
-    name: str
-    username: str
-    webhook_state: str
-
-
-@dataclass(frozen=True, slots=True)
-class WebhookRebindResult:
-    """What a rebind moved.
-
-    ``bots`` lists only the bots moved by THIS call: repeating it answers
-    ``moved == 0``, because nothing is bound to ``from_`` any more.
-    """
-
-    moved: int
-    bots: tuple[BoundWebhook, ...] = ()
-    #: ``WEBHOOK_KEY_REBOUND`` when ``moved > 0``. A code, not text.
-    message_code: str | None = None
-
-
-def rebind_result_from_wire(raw: dict[str, Any]) -> WebhookRebindResult:
-    return WebhookRebindResult(
-        moved=raw.get("moved", 0),
-        bots=tuple(
-            BoundWebhook(
-                id=item.get("id", ""),
-                name=item.get("name", ""),
-                username=item.get("username", ""),
-                webhook_state=item.get("webhookState", ""),
-            )
-            for item in raw.get("bots") or []
-        ),
-        message_code=raw.get("messageCode") or None,
-    )
-
-
-@dataclass(frozen=True, slots=True)
 class CommandResult:
     event: DialogueEvent
     secret: SecretReveal | None = None
@@ -200,6 +157,46 @@ class CommandResult:
 
     def __repr__(self) -> str:
         return "CommandResult(<management command result redacted>)"
+
+
+@dataclass(frozen=True, slots=True)
+class BoundWebhook:
+    """A bot whose webhook a rebind moved."""
+
+    id: str
+    name: str
+    username: str
+    #: The webhook's own state, which a rebind does not change.
+    webhook_state: str
+
+
+@dataclass(frozen=True, slots=True)
+class RebindResult:
+    """What ``rebind`` reports: how many webhooks it moved and which.
+
+    Only the bots moved by THIS call — repeating it moves none and reports 0.
+    """
+
+    moved: int
+    bots: list[BoundWebhook]
+    #: ``WEBHOOK_KEY_REBOUND`` when ``moved > 0``. A code, not rendered text.
+    message_code: str | None = None
+
+
+def rebind_result_from_wire(raw: dict[str, Any]) -> RebindResult:
+    return RebindResult(
+        moved=raw.get("moved", 0),
+        bots=[
+            BoundWebhook(
+                id=item.get("id", ""),
+                name=item.get("name", ""),
+                username=item.get("username", ""),
+                webhook_state=item.get("webhookState", ""),
+            )
+            for item in raw.get("bots") or []
+        ],
+        message_code=raw.get("messageCode"),
+    )
 
 
 @dataclass(frozen=True, slots=True)

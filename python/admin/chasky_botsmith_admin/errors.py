@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, NewType
-
-if TYPE_CHECKING:
-    from .types import WebhookRebindResult
+from typing import Any, Literal, NewType
 
 #: A developer's own administration credential, deliberately not a plain ``str``.
 #:
@@ -41,14 +38,18 @@ AdminCode = Literal[
     "TOO_MANY_ATTEMPTS",
     "UNAVAILABLE",
     "RECOVERY_REQUIRED",
-    # The key a webhook is bound to (server delta 26).
-    "WEBHOOK_KEY_REQUIRED",
-    "WEBHOOK_KEY_NONE",
-    "WEBHOOK_KEY_NOT_FOUND",
+    # rebind with a developer key that names another key as ``to``. A 403 that
+    # is NOT lost access: the request is wrong.
     "WEBHOOK_KEY_MISMATCH",
+    # rebind with ``from_`` equal to ``to``.
     "WEBHOOK_KEY_SAME",
+    # The preview does not resolve to a key of the caller.
+    "WEBHOOK_KEY_NOT_FOUND",
+    # rebind from a session without ``to``. A developer key never gets it.
+    "WEBHOOK_KEY_REQUIRED",
+    # The target key was revoked while rebind moved webhooks onto it; see
+    # AdminError.result.
     "WEBHOOK_KEY_REVOKED",
-    "WEBHOOK_KEY_MISSING",
     "UNKNOWN",
 ]
 
@@ -65,23 +66,16 @@ _STATUS_TO_CODE: dict[int, AdminCode] = {
 
 
 class AdminError(Exception):
-    def __init__(
-        self,
-        code: AdminCode,
-        status: int,
-        method: str,
-        rebound: "WebhookRebindResult | None" = None,
-    ) -> None:
+    def __init__(self, code: AdminCode, status: int, method: str, result: Any = None) -> None:
         super().__init__(f"{method} failed: {code}")
         self.code = code
         self.status = status
         self.method = method
-        #: Only on a rebind answered ``409 WEBHOOK_KEY_REVOKED``: the destination
-        #: key was revoked while the webhooks moved, and these are the ones that
-        #: DID move. They are bound to a dead key now and will be suspended
-        #: within seconds, so they have to be moved again — which the code alone
-        #: would not say.
-        self.rebound = rebound
+        #: What a ``rebind`` moved before it failed — a ``RebindResult``. Set
+        #: only on ``WEBHOOK_KEY_REVOKED``: the target key was revoked mid-call,
+        #: so these webhooks ARE bound to it now and the server suspends them
+        #: within seconds. Move them again to a live key, then reactivate them.
+        self.result = result
 
     @property
     def retryable(self) -> bool:

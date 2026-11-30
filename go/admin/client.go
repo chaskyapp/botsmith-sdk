@@ -174,42 +174,6 @@ func (c *Client) Command(ctx context.Context, p CommandParams) (CommandResult, e
 	return out, err
 }
 
-// RebindParams names keys by their preview (sk_ + 6 hex).
-type RebindParams struct {
-	// From is the key the webhooks are bound to now.
-	From string
-	// To is the key to bind them to. With a developer key, leave it empty: the
-	// destination is the key that authenticates, and naming any other answers
-	// 403 WEBHOOK_KEY_MISMATCH. With a session it is required.
-	To string
-}
-
-// Rebind binds every webhook on the key From to another key, so From can be
-// revoked without suspending any of them.
-//
-// Only the bound key changes: the URL, the secret, the state and the delivery
-// in flight stay as they are, so a rotation cuts nothing. With a developer key,
-// call it authenticated with the NEW key and leave To empty.
-//
-// On 409 WEBHOOK_KEY_REVOKED it returns the result AND the error: the
-// destination was revoked while the webhooks moved, and the result lists the
-// ones that DID move. They are bound to a dead key now and will be suspended
-// within seconds, so they have to be moved again.
-func (c *Client) Rebind(ctx context.Context, p RebindParams) (WebhookRebindResult, error) {
-	// To only when set: the server rejects a null even where it is optional,
-	// and with a key an omitted To is how the call says "to me".
-	body := map[string]any{"from": p.From}
-	if p.To != "" {
-		body["to"] = p.To
-	}
-	var out WebhookRebindResult
-	err := c.do(ctx, http.MethodPost, "/webhooks/rebind", body, Page{}, &out)
-	if out.Bots == nil {
-		out.Bots = []BoundWebhook{}
-	}
-	return out, err
-}
-
 type GrantParams struct {
 	Enabled          bool
 	ExpectedRevision int64
@@ -231,7 +195,47 @@ func (c *Client) Grant(ctx context.Context, targetID string, p GrantParams) (Gra
 	return out, err
 }
 
+// RebindParams names the keys a rebind moves webhooks between, by preview
+// (sk_ and six hex).
+type RebindParams struct {
+	// From is the key the webhooks are bound to now. Live or revoked.
+	From string
+	// To is the key to bind them to. With a developer key leave it empty: the
+	// webhooks move to the key making the call, and naming any other key is
+	// WEBHOOK_KEY_MISMATCH. Required with a session.
+	To string
+}
+
+// Rebind moves every webhook bound to the key From onto another key — the one
+// making this call, when it is a developer key.
+//
+// Only the bound key changes: the URL, the secret and the delivery in flight
+// stay as they are, so the receiver notices nothing. That is how a key is
+// rotated without a gap: issue B, deploy B, call Rebind with From: A using B,
+// revoke A. Repeating it moves nothing and reports Moved: 0.
+//
+// On WEBHOOK_KEY_REVOKED the result is returned NEXT TO the error, populated:
+// the target key was revoked mid-call, so those webhooks are bound to it now
+// and the server suspends them within seconds.
+func (c *Client) Rebind(ctx context.Context, p RebindParams) (RebindResult, error) {
+	// Built field by field: To is omitted, never sent empty.
+	body := map[string]any{"from": p.From}
+	if p.To != "" {
+		body["to"] = p.To
+	}
+	var out RebindResult
+	err := c.request(ctx, http.MethodPost, "/webhooks/rebind", body, Page{}, &out, true)
+	return out, err
+}
+
 func (c *Client) do(ctx context.Context, method, path string, body any, page Page, out any) error {
+	return c.request(ctx, method, path, body, page, out, false)
+}
+
+// request is do with one switch: decodeOnError also decodes a failure's data
+// into out. Only Rebind sets it, since only its WEBHOOK_KEY_REVOKED failure
+// carries data that matters.
+func (c *Client) request(ctx context.Context, method, path string, body any, page Page, out any, decodeOnError bool) error {
 	target := c.baseURL + "/bot-management" + path
 	if query := page.encode(); query != "" {
 		target += "?" + query
@@ -284,13 +288,12 @@ func (c *Client) do(ctx context.Context, method, path string, body any, page Pag
 		return &TransportError{Method: label, cause: fmt.Errorf("body was not JSON (HTTP %d): %w", resp.StatusCode, err)}
 	}
 	if !envelope.OK {
-		// A failure can carry data: a rebind whose destination was revoked
-		// mid-call answers 409 with what moved. Decoded best effort, because
-		// the error is the answer either way.
-		if out != nil && len(envelope.Data) > 0 && string(envelope.Data) != "null" {
+		failure := &Error{Code: codeFor(envelope.Error.Code, resp.StatusCode), Status: resp.StatusCode, Method: label}
+		if decodeOnError && out != nil && len(envelope.Data) > 0 && string(envelope.Data) != "null" {
+			// Best effort: the error is what the caller must see either way.
 			_ = json.Unmarshal(envelope.Data, out)
 		}
-		return &Error{Code: codeFor(envelope.Error.Code, resp.StatusCode), Status: resp.StatusCode, Method: label}
+		return failure
 	}
 	if out == nil || len(envelope.Data) == 0 {
 		return nil

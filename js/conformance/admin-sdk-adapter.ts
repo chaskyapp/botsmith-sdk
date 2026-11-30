@@ -23,8 +23,9 @@ class SdkAdminUnderTest implements AdminUnderTest {
       this.results.push(await this.call(method, args));
     } catch (error) {
       this.errors.push(toReported(error));
-      // What a failed call still handed back: a rebind's 409 keeps what moved.
-      if (error instanceof AdminError && error.rebound) this.results.push(error.rebound);
+      // A failure that still did something: rebind's WEBHOOK_KEY_REVOKED
+      // carries the webhooks it moved, and they must reach the caller (M6).
+      if (error instanceof AdminError && error.result !== undefined) this.results.push(error.result);
     }
   }
 
