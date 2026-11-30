@@ -1,0 +1,27 @@
+{
+  "id": "m11-rebind-key-mismatch-is-not-access-lost",
+  "kind": "management",
+  "contractVersion": "1.0",
+  "guarantee": "M2",
+  "title": "A 403 WEBHOOK_KEY_MISMATCH on rebind does not mean administration was revoked",
+  "why": "With a key, rebind can only bring webhooks TO the key that authenticates, so naming another `to` answers 403 WEBHOOK_KEY_MISMATCH. It shares the status with FORBIDDEN, and an SDK that read the status instead of the code would report the key as revoked: the caller tears down a perfectly valid credential in the middle of a rotation, over a typo in one argument.",
+  "calls": [
+    { "method": "rebind", "args": { "from": "sk_a1b2c3", "to": "sk_d4e5f6" } }
+  ],
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot-management/webhooks/rebind",
+        "body": { "from": "sk_a1b2c3", "to": "sk_d4e5f6" }
+      },
+      "respond": { "status": 403, "body": { "ok": false, "error": { "code": "WEBHOOK_KEY_MISMATCH" } } }
+    }
+  ],
+  "assert": {
+    "errorsReported": [
+      { "managementCode": "WEBHOOK_KEY_MISMATCH", "retryable": false, "accessLost": false }
+    ]
+  },
+  "run": { "timeoutMs": 3000 }
+}
