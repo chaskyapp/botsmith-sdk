@@ -735,10 +735,12 @@ These existed only as labels inside the conformance cases until 2026-09-11. Each
 names the cases that verify it.
 
 - **M1 — An unset optional field is omitted, never sent as `null`.** The server's
-  decoder rejects a `null` even where the field is optional. (`m1`)
+  decoder rejects a `null` even where the field is optional. (`m1`, `m9`)
 - **M2 — An administration error keeps its meaning.** `409 STALE_STATE` is
   retryable after re-reading, the opposite of the runtime's `409`; quota and rate
-  limits are not a loss of access. (`m2`, `m3`)
+  limits are not a loss of access. A rebind's `403 WEBHOOK_KEY_MISMATCH` is not
+  either, and its `409 WEBHOOK_KEY_REVOKED` is not retryable and still hands the
+  caller what moved. (`m2`, `m3`, `m10`, `m11`)
 - **M3 — A revealed credential reaches the caller once and stays nowhere else.**
   A bot token in `data.secret` or a developer key in `data.developerKey` comes
   back from the call itself, and never through an error, a warning or the

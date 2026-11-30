@@ -37,6 +37,10 @@ means `STALE_STATE` — re-read and retry — while a `409` on the runtime means
 another instance evicted you and the bot must stop. Same number, opposite
 instruction.
 
+Rotating a key without cutting a webhook — create the new key, deploy it,
+`await admin.rebind(from_=<old preview>)` with it, revoke the old one — is in
+[the root README](../../README.md#rotating-a-developer-key-without-cutting-a-webhook).
+
 ## Installing both for development
 
 ```bash

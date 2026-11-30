@@ -1,6 +1,6 @@
 # botsmith-sdk — Client SDKs for the Chasky Bot API
 
-**Status: implemented in TypeScript, Go and Python — 31/31 conformance each.**
+**Status: implemented in TypeScript, Go and Python — 37/37 conformance each.**
 
 Monorepo for the SDKs a bot author installs to talk to the Chasky Bot API —
 filling the role `telegraf` and `python-telegram-bot` fill for Telegram.
@@ -13,9 +13,9 @@ decisions that belong to each bot author.
 
 | Delivery | Language | Package | Status |
 |---|---|---|---|
-| 1 | TypeScript | `@chasky/botsmith-sdk` | [`js/`](js/) — 31/31 conformance |
-| 2 | Go | `.../botsmith-sdk/go` | [`go/`](go/) — 31/31 conformance |
-| 3 | Python | `chasky-botsmith-sdk` | [`python/`](python/) — 31/31 conformance |
+| 1 | TypeScript | `@chasky/botsmith-sdk` | [`js/`](js/) — 37/37 conformance |
+| 2 | Go | `.../botsmith-sdk/go` | [`go/`](go/) — 37/37 conformance |
+| 3 | Python | `chasky-botsmith-sdk` | [`python/`](python/) — 37/37 conformance |
 
 ## Administration is a separate package, on purpose
 
@@ -48,7 +48,7 @@ contract). What keeps them apart now is cadence: administration follows the
 server's deltas, the runtime does not, and a change in one should never force a
 release of the other.
 
-All three pass the same 31 cases. The order was TypeScript → Go → Python, for
+All three pass the same 37 cases. The order was TypeScript → Go → Python, for
 the reason in §5 of the contract: **a conformance suite proves nothing with a
 single consumer**, and Go was the cheapest second port because the team already
 writes it.
@@ -65,7 +65,7 @@ case is not a tested runner.
 - **[docs/01-organization.md](docs/01-organization.md)** — how that contract
   survives three implementations without drifting: layout, what is invariant and
   what is idiomatic, conformance suite, versioning, work order.
-- **[conformance/](conformance/)** — 31 shared cases that turn the guarantees
+- **[conformance/](conformance/)** — 37 shared cases that turn the guarantees
   into failing tests. They get written **before** any SDK, and every guarantee in
   the contract has at least one.
 
@@ -295,6 +295,60 @@ characters.
 | 400 | `INVALID_CODE_POINT` | The reaction is not a canonical key (the SDK refuses it first) |
 | 403 | `BOT_NOT_A_MEMBER` | A group where the bot is not an active member |
 | 404 | `MESSAGE_NOT_FOUND` | The message or the history cursor does not exist, was deleted, is from another chat, or predates the bot in a `since_join` group |
+
+## Rotating a developer key without cutting a webhook
+
+A webhook is bound to the developer key that registered it. Revoke that key and
+every webhook on it is suspended with `WEBHOOK_KEY_REVOKED` within seconds: a
+leaked key stops delivering conversations to whoever registered a webhook with
+it. The same rule means a rotation has to **move the webhooks first**.
+
+`rebind({ from })` moves every webhook on the key `from` to the key that
+authenticates the call. Only the bound key changes: the URL, the secret, the
+state and the delivery in flight stay as they are, so the receiver keeps
+validating the same secret and no update is lost or delayed.
+
+1. **Create key B** in BotSmith, at `/bots/keys` on the web. Its value is shown
+   once.
+2. **Deploy B** wherever key A runs now, so the admin client authenticates
+   with B.
+3. **Call `rebind({ from: <A's preview> })` with B.** Keys are named by their
+   preview, `sk_` and six hex characters, never by their value. Check `moved`.
+4. **Revoke A.** Nothing is bound to it any more, so nothing is suspended.
+
+```ts
+const admin = new AdminClient({ baseUrl, developerKey: asDeveloperKey(process.env.CHASKY_DEV_KEY) }); // key B
+const { moved, bots } = await admin.rebind({ from: "sk_a1b2c3" }); // key A's preview
+```
+
+With a key, `to` is omitted: the destination is always the key itself, and
+naming another answers `403 WEBHOOK_KEY_MISMATCH`. A leaked key can only pull
+webhooks **toward** itself, so revoking it cuts more, never less. With a session
+(`bearerToken`), `to` is required.
+
+`bots` lists only the bots moved by **this** call. Repeating it answers
+`moved: 0`, because nothing is bound to `from` any more, so the call is safe to
+retry. To see which key a webhook is bound to from the bot's side,
+`getWebhookInfo` reports its preview in `developer_key_preview`.
+
+| | TypeScript | Go | Python |
+|---|---|---|---|
+| Move webhooks to this key | `admin.rebind({ from })` | `client.Rebind(ctx, admin.RebindParams{From: from})` | `await admin.rebind(from_=...)` |
+| Move them to another key (session) | `admin.rebind({ from, to })` | `admin.RebindParams{From: from, To: to}` | `await admin.rebind(from_=..., to=...)` |
+| What moved on a `409 WEBHOOK_KEY_REVOKED` | `AdminError.rebound` | `Rebind` returns the result AND the error | `AdminError.rebound` |
+| Key bound to this bot's webhook | `WebhookInfo.developerKeyPreview` | `WebhookInfo.DeveloperKeyPreview` | `WebhookInfo.developer_key_preview` |
+
+`from_` carries the underscore in Python because `from` is a keyword.
+
+| Code | Description | When |
+|---|---|---|
+| 400 | `WEBHOOK_KEY_SAME` | `from` and `to` are the same key |
+| 400 | `INVALID_INPUT` | A preview is not `sk_` and six lowercase hex characters (a whole key is not a preview) |
+| 403 | `WEBHOOK_KEY_MISMATCH` | With a key, `to` names a key other than the one authenticating. Not lost access |
+| 404 | `WEBHOOK_KEY_NOT_FOUND` | A preview does not resolve to one of your keys, or `to` is not live |
+| 409 | `WEBHOOK_KEY_REVOKED` | `to` was revoked while the webhooks moved. The bots in the error's result DID move, are bound to a dead key now and must be moved again |
+| 422 | `WEBHOOK_KEY_REQUIRED` | With a session, `to` is missing |
+| 429 | `TOO_MANY_ATTEMPTS` | The key limiter. Wait and retry |
 
 ## Decisions
 

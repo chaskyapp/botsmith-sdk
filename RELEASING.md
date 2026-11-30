@@ -204,15 +204,15 @@ cd "$B/python" && python3 -m venv .venv
 proves nothing about the release if the import quietly resolved to the repo.
 
 **Count the cases too.** Go prints `ok` for a package that ran zero cases, and
-unittest reports "3 tests" where there are 34 — it groups them. Count `--- PASS`
-lines, or load the cases and print `len`. Expect **34**, the number of files in
+unittest reports "3 tests" where there are 37 — it groups them. Count `--- PASS`
+lines, or load the cases and print `len`. Expect **37**, the number of files in
 `conformance/cases/` (`ls conformance/cases | wc -l`); it grows with the
 contract, so check it rather than trust this page.
 
 **Administration is only half covered** until the admin packages are published:
 in npm and PyPI the M cases run against the repo, since the runner needs a client
 that does not exist in the registry yet. Go is the exception — admin travels in
-the same module, so all 34 come from the proxy. Rerun this after the admin
+the same module, so all 37 come from the proxy. Rerun this after the admin
 releases and all three are covered end to end.
 
 The sections below are the manual fallback, for when the workflow cannot run.

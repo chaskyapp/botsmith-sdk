@@ -50,5 +50,6 @@ here means `STALE_STATE` — re-read and retry — while a `409` on the runtime
 means another instance evicted you and the bot must stop. Same number, opposite
 instruction, so the two must not share a class.
 
+- Rotating a key without cutting a webhook: [`rebind`](../../README.md#rotating-a-developer-key-without-cutting-a-webhook)
 - Contract: [`../../docs/00-spec.md`](../../docs/00-spec.md) §6
-- Conformance cases: the four `m*` in [`../../conformance/cases/`](../../conformance/cases/)
+- Conformance cases: the `m*` in [`../../conformance/cases/`](../../conformance/cases/)
