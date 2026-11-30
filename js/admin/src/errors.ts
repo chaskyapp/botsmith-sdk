@@ -9,6 +9,8 @@
  * surface.
  */
 
+import type { RebindResult } from "./types.js";
+
 /** The envelope's string codes. Unlike the runtime, the code IS a string here. */
 export type AdminCode =
   | "INVALID_INPUT"
@@ -20,19 +22,37 @@ export type AdminCode =
   | "TOO_MANY_ATTEMPTS"
   | "UNAVAILABLE"
   | "RECOVERY_REQUIRED"
+  /** `rebind` with a developer key that names another key as `to`. Not lost access. */
+  | "WEBHOOK_KEY_MISMATCH"
+  /** `rebind` with `from` equal to `to`. */
+  | "WEBHOOK_KEY_SAME"
+  /** The preview does not resolve to a key of the caller. */
+  | "WEBHOOK_KEY_NOT_FOUND"
+  /** `rebind` from a session without `to`. A developer key never gets it. */
+  | "WEBHOOK_KEY_REQUIRED"
+  /** The target key was revoked while `rebind` moved webhooks onto it. See {@link AdminError.result}. */
+  | "WEBHOOK_KEY_REVOKED"
   | "UNKNOWN";
 
 export class AdminError extends Error {
   readonly code: AdminCode;
   readonly status: number;
   readonly method: string;
+  /**
+   * What a `rebind` moved before it failed. Set only on `WEBHOOK_KEY_REVOKED`:
+   * the target key was revoked mid-call, so these webhooks ARE bound to it now
+   * and the server suspends them within seconds. Move them again to a live
+   * key, then reactivate them.
+   */
+  readonly result: RebindResult | undefined;
 
-  constructor(code: AdminCode, status: number, method: string) {
+  constructor(code: AdminCode, status: number, method: string, result?: RebindResult) {
     super(`${method} failed: ${code}`);
     this.name = "AdminError";
     this.code = code;
     this.status = status;
     this.method = method;
+    this.result = result;
   }
 
   /**

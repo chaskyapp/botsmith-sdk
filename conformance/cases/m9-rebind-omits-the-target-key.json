@@ -1,0 +1,43 @@
+{
+  "id": "m9-rebind-omits-the-target-key",
+  "kind": "management",
+  "contractVersion": "1.0",
+  "guarantee": "M1",
+  "title": "A rebind with a developer key sends only the source key and returns what moved",
+  "why": "With a developer key, `to` is the key making the call, and the server answers 403 WEBHOOK_KEY_MISMATCH to any other. An SDK that fills `to` with an empty string, or with null where Python's None and JavaScript's null serialise as one, breaks the one call that rotates a key without dropping webhooks — and an owner who cannot move them away from the old key either keeps it alive or revokes it and suspends every webhook bound to it. The moved bots must reach the caller too: they are the only record of what this call moved, since repeating it moves nothing.",
+  "calls": [
+    {
+      "method": "rebind",
+      "args": { "from": "sk_a1b2c3" }
+    }
+  ],
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot-management/webhooks/rebind",
+        "headers": { "X-Chasky-Dev-Secret": "sk_test" },
+        "body": { "from": "sk_a1b2c3", "to": "$absent" }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "data": {
+            "moved": 2,
+            "messageCode": "WEBHOOK_KEY_REBOUND",
+            "bots": [
+              { "id": "bot-rebind-1", "name": "Orders", "username": "orders_bot", "webhookState": "active" },
+              { "id": "bot-rebind-2", "name": "Alerts", "username": "alerts_bot", "webhookState": "suspended" }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "assert": {
+    "errorsReported": [],
+    "resultContains": ["bot-rebind-1", "orders_bot", "bot-rebind-2", "alerts_bot", "WEBHOOK_KEY_REBOUND"]
+  },
+  "run": { "timeoutMs": 3000 }
+}

@@ -1,0 +1,38 @@
+{
+  "id": "m11-webhook-key-errors-are-not-lost-access",
+  "kind": "management",
+  "contractVersion": "1.0",
+  "guarantee": "M2",
+  "title": "403 WEBHOOK_KEY_MISMATCH and 404 WEBHOOK_KEY_NOT_FOUND are mistakes in the request, not loss of access",
+  "why": "WEBHOOK_KEY_MISMATCH travels as a 403, and a client that classifies by status reads it as 'your administration was revoked' and tears the session down — over a rebind that only named the wrong key. WEBHOOK_KEY_NOT_FOUND is a 404 about a key preview, not about a bot. Neither is fixed by retrying: the request has to change. Classifying by the envelope's code, not the status, is what keeps both meanings.",
+  "calls": [
+    { "method": "rebind", "args": { "from": "sk_a1b2c3", "to": "sk_d4e5f6" } },
+    { "method": "rebind", "args": { "from": "sk_ffffff" } }
+  ],
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot-management/webhooks/rebind",
+        "body": { "from": "sk_a1b2c3", "to": "sk_d4e5f6" }
+      },
+      "respond": { "status": 403, "body": { "ok": false, "error": { "code": "WEBHOOK_KEY_MISMATCH" } } }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot-management/webhooks/rebind",
+        "body": { "from": "sk_ffffff", "to": "$absent" }
+      },
+      "respond": { "status": 404, "body": { "ok": false, "error": { "code": "WEBHOOK_KEY_NOT_FOUND" } } }
+    }
+  ],
+  "assert": {
+    "errorsReported": [
+      { "managementCode": "WEBHOOK_KEY_MISMATCH", "retryable": false, "accessLost": false },
+      { "managementCode": "WEBHOOK_KEY_NOT_FOUND", "retryable": false, "accessLost": false }
+    ],
+    "resultContains": []
+  },
+  "run": { "timeoutMs": 3000 }
+}

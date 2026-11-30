@@ -18,9 +18,11 @@ from .types import (
     DialogueEvent,
     GrantView,
     Page,
+    RebindResult,
     SecretReveal,
     bot_from_wire,
     event_from_wire,
+    rebind_result_from_wire,
 )
 
 
@@ -209,6 +211,32 @@ class AdminClient:
             enabled=data.get("enabled", False),
         )
 
+    async def rebind(self, from_: str, to: str | None = None) -> RebindResult:
+        """Move every webhook bound to the key ``from_`` onto another key — the
+        one making this call, when it is a developer key.
+
+        Both are key previews (``sk_`` and six hex). ``from_`` may be live or
+        revoked. With a developer key, leave ``to`` out: naming any key other
+        than the caller's is ``WEBHOOK_KEY_MISMATCH``. A session must name it.
+
+        Only the bound key changes: the URL, the secret and the delivery in
+        flight stay as they are, so the receiver notices nothing. That is how a
+        key is rotated without a gap: issue B, deploy B, call
+        ``rebind("sk_<A>")`` with B, revoke A. Repeating it moves nothing and
+        reports ``moved == 0``.
+
+        A ``WEBHOOK_KEY_REVOKED`` failure still moved webhooks: they are in the
+        error's ``result``.
+        """
+        # Key by key: ``to`` is omitted, never sent as null.
+        body: dict[str, Any] = {"from": from_}
+        if to is not None:
+            body["to"] = to
+        data = await self._request(
+            "POST", "/webhooks/rebind", body=body, error_result=rebind_result_from_wire
+        )
+        return rebind_result_from_wire(data)
+
     async def _request(
         self,
         method: str,
@@ -216,6 +244,8 @@ class AdminClient:
         *,
         body: dict[str, Any] | None = None,
         page: PageParams | None = None,
+        # Only rebind: its WEBHOOK_KEY_REVOKED failure carries what it moved.
+        error_result: Callable[[dict[str, Any]], Any] | None = None,
     ) -> dict[str, Any]:
         params: dict[str, str] = {}
         if page is not None:
@@ -256,5 +286,7 @@ class AdminClient:
 
         if not isinstance(envelope, dict) or not envelope.get("ok"):
             code = ((envelope or {}).get("error") or {}).get("code")
-            raise AdminError(code_for(code, response.status_code), response.status_code, label)
+            data = envelope.get("data") if isinstance(envelope, dict) else None
+            result = error_result(data) if error_result and isinstance(data, dict) else None
+            raise AdminError(code_for(code, response.status_code), response.status_code, label, result)
         return envelope.get("data") or {}

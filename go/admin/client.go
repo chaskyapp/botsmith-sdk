@@ -195,7 +195,47 @@ func (c *Client) Grant(ctx context.Context, targetID string, p GrantParams) (Gra
 	return out, err
 }
 
+// RebindParams names the keys a rebind moves webhooks between, by preview
+// (sk_ and six hex).
+type RebindParams struct {
+	// From is the key the webhooks are bound to now. Live or revoked.
+	From string
+	// To is the key to bind them to. With a developer key leave it empty: the
+	// webhooks move to the key making the call, and naming any other key is
+	// WEBHOOK_KEY_MISMATCH. Required with a session.
+	To string
+}
+
+// Rebind moves every webhook bound to the key From onto another key — the one
+// making this call, when it is a developer key.
+//
+// Only the bound key changes: the URL, the secret and the delivery in flight
+// stay as they are, so the receiver notices nothing. That is how a key is
+// rotated without a gap: issue B, deploy B, call Rebind with From: A using B,
+// revoke A. Repeating it moves nothing and reports Moved: 0.
+//
+// On WEBHOOK_KEY_REVOKED the result is returned NEXT TO the error, populated:
+// the target key was revoked mid-call, so those webhooks are bound to it now
+// and the server suspends them within seconds.
+func (c *Client) Rebind(ctx context.Context, p RebindParams) (RebindResult, error) {
+	// Built field by field: To is omitted, never sent empty.
+	body := map[string]any{"from": p.From}
+	if p.To != "" {
+		body["to"] = p.To
+	}
+	var out RebindResult
+	err := c.request(ctx, http.MethodPost, "/webhooks/rebind", body, Page{}, &out, true)
+	return out, err
+}
+
 func (c *Client) do(ctx context.Context, method, path string, body any, page Page, out any) error {
+	return c.request(ctx, method, path, body, page, out, false)
+}
+
+// request is do with one switch: decodeOnError also decodes a failure's data
+// into out. Only Rebind sets it, since only its WEBHOOK_KEY_REVOKED failure
+// carries data that matters.
+func (c *Client) request(ctx context.Context, method, path string, body any, page Page, out any, decodeOnError bool) error {
 	target := c.baseURL + "/bot-management" + path
 	if query := page.encode(); query != "" {
 		target += "?" + query
@@ -248,7 +288,12 @@ func (c *Client) do(ctx context.Context, method, path string, body any, page Pag
 		return &TransportError{Method: label, cause: fmt.Errorf("body was not JSON (HTTP %d): %w", resp.StatusCode, err)}
 	}
 	if !envelope.OK {
-		return &Error{Code: codeFor(envelope.Error.Code, resp.StatusCode), Status: resp.StatusCode, Method: label}
+		failure := &Error{Code: codeFor(envelope.Error.Code, resp.StatusCode), Status: resp.StatusCode, Method: label}
+		if decodeOnError && out != nil && len(envelope.Data) > 0 && string(envelope.Data) != "null" {
+			// Best effort: the error is what the caller must see either way.
+			_ = json.Unmarshal(envelope.Data, out)
+		}
+		return failure
 	}
 	if out == nil || len(envelope.Data) == 0 {
 		return nil

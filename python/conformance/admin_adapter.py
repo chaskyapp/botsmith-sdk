@@ -59,6 +59,10 @@ class SDKManagement:
                     access_lost=error.access_lost,
                 )
             )
+            # A failure that still did something: rebind's WEBHOOK_KEY_REVOKED
+            # carries the webhooks it moved, and they must reach the caller (M6).
+            if error.result is not None:
+                self.results.append(error.result)
         except Exception as error:  # noqa: BLE001
             self.errors.append(ReportedAdminError(message=str(error)))
 
@@ -90,6 +94,8 @@ class SDKManagement:
             )
         if method == "developerKeys":
             return await self._client.developer_keys()
+        if method == "rebind":
+            return await self._client.rebind(str(args["from"]), args.get("to"))
         if method == "grant":
             return await self._client.grant(
                 str(args["targetId"]),
