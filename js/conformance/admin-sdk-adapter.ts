@@ -23,6 +23,8 @@ class SdkAdminUnderTest implements AdminUnderTest {
       this.results.push(await this.call(method, args));
     } catch (error) {
       this.errors.push(toReported(error));
+      // What a failed call still handed back: a rebind's 409 keeps what moved.
+      if (error instanceof AdminError && error.rebound) this.results.push(error.rebound);
     }
   }
 
@@ -44,6 +46,8 @@ class SdkAdminUnderTest implements AdminUnderTest {
         return this.client.createBot(args as never);
       case "developerKeys":
         return this.client.developerKeys();
+      case "rebind":
+        return this.client.rebind(args as never);
       case "grant":
         return this.client.grant(String(args["targetId"]), args as never);
       default:

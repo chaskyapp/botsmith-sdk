@@ -5,6 +5,7 @@ export type { CommandParams, AdminClientOptions, PageParams } from "./client.js"
 export { AdminError, AdminTransportError, type AdminCode } from "./errors.js";
 export type {
   BotView,
+  BoundWebhook,
   Capability,
   CommandKind,
   CommandResult,
@@ -17,5 +18,7 @@ export type {
   OperationReceipt,
   OperationState,
   Page,
+  RebindParams,
   SecretReveal,
+  WebhookRebindResult,
 } from "./types.js";

@@ -10,6 +10,8 @@ import type {
   DialogueEvent,
   GrantView,
   Page,
+  RebindParams,
+  WebhookRebindResult,
 } from "./types.js";
 
 export interface AdminClientOptions {
@@ -133,6 +135,26 @@ export class AdminClient {
     return createBot(this, params);
   }
 
+  /**
+   * Bind every webhook on the key `from` to another key, so `from` can be
+   * revoked without suspending any of them.
+   *
+   * Only the bound key changes: the URL, the secret, the state and the delivery
+   * in flight stay as they are, so a rotation cuts nothing. With a developer
+   * key, call it authenticated with the NEW key and omit `to`.
+   *
+   * A `409 WEBHOOK_KEY_REVOKED` still carries what moved, on
+   * `AdminError.rebound`.
+   */
+  async rebind(params: RebindParams, signal?: AbortSignal): Promise<WebhookRebindResult> {
+    // `to` only when set: the server rejects a null even where it is optional,
+    // and with a key an omitted `to` is how the call says "to me".
+    const body: Record<string, unknown> = { from: params.from };
+    if (params.to !== undefined) body["to"] = params.to;
+    const result = await this.request<WebhookRebindResult>("POST", "/webhooks/rebind", body, undefined, signal);
+    return { ...result, bots: result.bots ?? [] };
+  }
+
   grant(
     targetId: string,
     params: { enabled: boolean; expectedRevision: number; operationID?: string },
@@ -189,7 +211,7 @@ export class AdminClient {
       throw new AdminTransportError(`${method} ${path} could not reach the server`, error);
     }
 
-    let envelope: { ok?: boolean; data?: T; error?: { code?: string } };
+    let envelope: { ok?: boolean; data?: unknown; error?: { code?: string } };
     try {
       envelope = (await response.json()) as typeof envelope;
     } catch (error) {
@@ -200,8 +222,20 @@ export class AdminClient {
     }
 
     if (!envelope.ok) {
-      throw new AdminError(codeFor(envelope.error?.code, response.status), response.status, `${method} ${path}`);
+      const code = codeFor(envelope.error?.code, response.status);
+      throw new AdminError(code, response.status, `${method} ${path}`, reboundFrom(code, envelope.data));
     }
     return envelope.data as T;
   }
+}
+
+/**
+ * The one failure that carries data: a rebind whose destination key was revoked
+ * mid-call answers 409 with the same `data` a success does.
+ */
+function reboundFrom(code: string, data: unknown): WebhookRebindResult | undefined {
+  if (code !== "WEBHOOK_KEY_REVOKED" || typeof data !== "object" || data === null) return undefined;
+  const result = data as WebhookRebindResult;
+  if (typeof result.moved !== "number") return undefined;
+  return { ...result, bots: result.bots ?? [] };
 }

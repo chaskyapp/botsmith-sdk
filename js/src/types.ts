@@ -166,6 +166,12 @@ export interface WebhookInfo {
   lastErrorMessage?: string;
   /** Empty means polling. */
   state?: "active" | "suspended";
+  /**
+   * The preview (`sk_` + 6 hex) of the developer key that registered the
+   * webhook — never the key or its hash. Revoking that key suspends the webhook
+   * with `WEBHOOK_KEY_REVOKED`.
+   */
+  developerKeyPreview?: string;
 }
 
 export interface WireWebhookInfo {
@@ -175,6 +181,7 @@ export interface WireWebhookInfo {
   last_error_date?: number;
   last_error_message?: string;
   state?: string;
+  developer_key_preview?: string;
 }
 
 /** The `{ok, result}` / `{ok:false, error_code, description}` envelope. */

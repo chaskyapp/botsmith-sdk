@@ -1,3 +1,5 @@
+import type { WebhookRebindResult } from "./types.js";
+
 /**
  * Admin errors are a SEPARATE type from the runtime's, and that separation
  * is requirement R-B in §6 of the contract, not a stylistic choice.
@@ -20,19 +22,35 @@ export type AdminCode =
   | "TOO_MANY_ATTEMPTS"
   | "UNAVAILABLE"
   | "RECOVERY_REQUIRED"
+  // The key a webhook is bound to (server delta 26).
+  | "WEBHOOK_KEY_REQUIRED"
+  | "WEBHOOK_KEY_NONE"
+  | "WEBHOOK_KEY_NOT_FOUND"
+  | "WEBHOOK_KEY_MISMATCH"
+  | "WEBHOOK_KEY_SAME"
+  | "WEBHOOK_KEY_REVOKED"
+  | "WEBHOOK_KEY_MISSING"
   | "UNKNOWN";
 
 export class AdminError extends Error {
   readonly code: AdminCode;
   readonly status: number;
   readonly method: string;
+  /**
+   * Only on a rebind answered `409 WEBHOOK_KEY_REVOKED`: the destination key was
+   * revoked while the webhooks moved, and these are the ones that DID move.
+   * They are now bound to a dead key and will be suspended within seconds, so
+   * they have to be moved again — which the code alone would not say.
+   */
+  readonly rebound: WebhookRebindResult | undefined;
 
-  constructor(code: AdminCode, status: number, method: string) {
+  constructor(code: AdminCode, status: number, method: string, rebound?: WebhookRebindResult) {
     super(`${method} failed: ${code}`);
     this.name = "AdminError";
     this.code = code;
     this.status = status;
     this.method = method;
+    this.rebound = rebound;
   }
 
   /**

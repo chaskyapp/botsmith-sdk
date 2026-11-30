@@ -273,6 +273,7 @@ export class ChaskyBotClient {
     if (raw.last_error_date) info.lastErrorDate = new Date(raw.last_error_date * 1000);
     if (raw.last_error_message) info.lastErrorMessage = raw.last_error_message;
     if (raw.state) info.state = raw.state as "active" | "suspended";
+    if (raw.developer_key_preview) info.developerKeyPreview = raw.developer_key_preview;
     return info;
   }
 
