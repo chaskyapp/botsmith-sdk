@@ -142,6 +142,25 @@ type DeveloperKeyView struct {
 	RevokedAt *time.Time `json:"revokedAt,omitempty"`
 }
 
+// BoundWebhook is a bot whose webhook is bound to a developer key, as its owner
+// sees it. Never the URL, the secret or the key's hash.
+type BoundWebhook struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Username     string `json:"username"`
+	WebhookState string `json:"webhookState"`
+}
+
+// WebhookRebindResult is what a rebind moved. Bots lists only the bots moved by
+// THIS call: repeating it answers Moved 0, because nothing is bound to From any
+// more.
+type WebhookRebindResult struct {
+	Moved int            `json:"moved"`
+	Bots  []BoundWebhook `json:"bots"`
+	// MessageCode is WEBHOOK_KEY_REBOUND when Moved > 0. A code, not text.
+	MessageCode string `json:"messageCode,omitempty"`
+}
+
 type CommandResult struct {
 	Event  Event         `json:"event"`
 	Secret *SecretReveal `json:"secret,omitempty"`

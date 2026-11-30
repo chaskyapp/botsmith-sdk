@@ -174,6 +174,42 @@ func (c *Client) Command(ctx context.Context, p CommandParams) (CommandResult, e
 	return out, err
 }
 
+// RebindParams names keys by their preview (sk_ + 6 hex).
+type RebindParams struct {
+	// From is the key the webhooks are bound to now.
+	From string
+	// To is the key to bind them to. With a developer key, leave it empty: the
+	// destination is the key that authenticates, and naming any other answers
+	// 403 WEBHOOK_KEY_MISMATCH. With a session it is required.
+	To string
+}
+
+// Rebind binds every webhook on the key From to another key, so From can be
+// revoked without suspending any of them.
+//
+// Only the bound key changes: the URL, the secret, the state and the delivery
+// in flight stay as they are, so a rotation cuts nothing. With a developer key,
+// call it authenticated with the NEW key and leave To empty.
+//
+// On 409 WEBHOOK_KEY_REVOKED it returns the result AND the error: the
+// destination was revoked while the webhooks moved, and the result lists the
+// ones that DID move. They are bound to a dead key now and will be suspended
+// within seconds, so they have to be moved again.
+func (c *Client) Rebind(ctx context.Context, p RebindParams) (WebhookRebindResult, error) {
+	// To only when set: the server rejects a null even where it is optional,
+	// and with a key an omitted To is how the call says "to me".
+	body := map[string]any{"from": p.From}
+	if p.To != "" {
+		body["to"] = p.To
+	}
+	var out WebhookRebindResult
+	err := c.do(ctx, http.MethodPost, "/webhooks/rebind", body, Page{}, &out)
+	if out.Bots == nil {
+		out.Bots = []BoundWebhook{}
+	}
+	return out, err
+}
+
 type GrantParams struct {
 	Enabled          bool
 	ExpectedRevision int64
@@ -248,6 +284,12 @@ func (c *Client) do(ctx context.Context, method, path string, body any, page Pag
 		return &TransportError{Method: label, cause: fmt.Errorf("body was not JSON (HTTP %d): %w", resp.StatusCode, err)}
 	}
 	if !envelope.OK {
+		// A failure can carry data: a rebind whose destination was revoked
+		// mid-call answers 409 with what moved. Decoded best effort, because
+		// the error is the answer either way.
+		if out != nil && len(envelope.Data) > 0 && string(envelope.Data) != "null" {
+			_ = json.Unmarshal(envelope.Data, out)
+		}
 		return &Error{Code: codeFor(envelope.Error.Code, resp.StatusCode), Status: resp.StatusCode, Method: label}
 	}
 	if out == nil || len(envelope.Data) == 0 {

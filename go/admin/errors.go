@@ -19,6 +19,19 @@ const (
 	CodeUnknown          Code = "UNKNOWN"
 )
 
+// The key a webhook is bound to (server delta 26).
+const (
+	CodeWebhookKeyRequired Code = "WEBHOOK_KEY_REQUIRED"
+	CodeWebhookKeyNone     Code = "WEBHOOK_KEY_NONE"
+	CodeWebhookKeyNotFound Code = "WEBHOOK_KEY_NOT_FOUND"
+	// CodeWebhookKeyMismatch is a 403 that is NOT lost access: with a key, a
+	// rebind named a destination other than the key itself.
+	CodeWebhookKeyMismatch Code = "WEBHOOK_KEY_MISMATCH"
+	CodeWebhookKeySame     Code = "WEBHOOK_KEY_SAME"
+	CodeWebhookKeyRevoked  Code = "WEBHOOK_KEY_REVOKED"
+	CodeWebhookKeyMissing  Code = "WEBHOOK_KEY_MISSING"
+)
+
 type Error struct {
 	Code   Code
 	Status int

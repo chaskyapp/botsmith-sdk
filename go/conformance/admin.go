@@ -60,6 +60,10 @@ func (m *sdkManagement) Invoke(ctx context.Context, method string, args map[stri
 	result, err := m.call(ctx, method, args)
 	if err != nil {
 		m.errs = append(m.errs, toReportedManagement(err))
+		// What a failed call still handed back: a rebind's 409 keeps what moved.
+		if rebound, ok := result.(admin.WebhookRebindResult); ok && rebound.Moved > 0 {
+			m.results = append(m.results, rebound)
+		}
 		return
 	}
 	m.results = append(m.results, result)
@@ -95,6 +99,8 @@ func (m *sdkManagement) call(ctx context.Context, method string, args map[string
 		})
 	case "developerKeys":
 		return m.client.DeveloperKeys(ctx)
+	case "rebind":
+		return m.client.Rebind(ctx, admin.RebindParams{From: str(args["from"]), To: str(args["to"])})
 	case "grant":
 		return m.client.Grant(ctx, str(args["targetId"]), admin.GrantParams{
 			Enabled:          args["enabled"] == true,
