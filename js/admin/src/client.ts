@@ -10,6 +10,7 @@ import type {
   DialogueEvent,
   GrantView,
   Page,
+  RebindResult,
 } from "./types.js";
 
 export interface AdminClientOptions {
@@ -38,6 +39,17 @@ export interface CommandParams {
   expectedCredentialVersion?: number | undefined;
   /** Reused verbatim on a retry, exactly like the runtime's Idempotency-Key. */
   operationID?: string | undefined;
+}
+
+export interface RebindParams {
+  /** The preview (`sk_` and six hex) of the key the webhooks are bound to now. Live or revoked. */
+  from: string;
+  /**
+   * The preview of the key to bind them to. With a developer key, omit it: the
+   * webhooks move to the key making the call, and naming any other key is
+   * `WEBHOOK_KEY_MISMATCH`. Required with a session.
+   */
+  to?: string | undefined;
 }
 
 export interface PageParams {
@@ -152,12 +164,33 @@ export class AdminClient {
     );
   }
 
+  /**
+   * Move every webhook bound to the key `from` onto another key — the one
+   * making this call, when it is a developer key.
+   *
+   * Only the bound key changes: the URL, the secret and the delivery in flight
+   * stay as they are, so the receiver notices nothing. That is how a key is
+   * rotated without a gap: issue B, deploy B, call `rebind({ from: A })` with
+   * B, revoke A. Repeating it moves nothing and answers `moved: 0`.
+   *
+   * A `WEBHOOK_KEY_REVOKED` failure still moved webhooks: they are in the
+   * error's `result`.
+   */
+  rebind(params: RebindParams, signal?: AbortSignal): Promise<RebindResult> {
+    // Field by field: `to` is omitted, never sent empty or null.
+    const body: Record<string, unknown> = { from: params.from };
+    if (params.to !== undefined) body["to"] = params.to;
+    return this.request<RebindResult>("POST", "/webhooks/rebind", body, undefined, signal, true);
+  }
+
   private async request<T>(
     method: string,
     path: string,
     body: unknown,
     page: PageParams | undefined,
     signal: AbortSignal | undefined,
+    // Only rebind: its WEBHOOK_KEY_REVOKED failure carries what it moved.
+    keepDataOnError = false,
   ): Promise<T> {
     const query = new URLSearchParams();
     // Only cursor and limit exist; the server rejects any other key outright.
@@ -200,7 +233,11 @@ export class AdminClient {
     }
 
     if (!envelope.ok) {
-      throw new AdminError(codeFor(envelope.error?.code, response.status), response.status, `${method} ${path}`);
+      const result =
+        keepDataOnError && envelope.data && typeof envelope.data === "object"
+          ? (envelope.data as unknown as RebindResult)
+          : undefined;
+      throw new AdminError(codeFor(envelope.error?.code, response.status), response.status, `${method} ${path}`, result);
     }
     return envelope.data as T;
   }

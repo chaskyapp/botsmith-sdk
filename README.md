@@ -1,6 +1,6 @@
 # botsmith-sdk — Client SDKs for the Chasky Bot API
 
-**Status: implemented in TypeScript, Go and Python — 31/31 conformance each.**
+**Status: implemented in TypeScript, Go and Python — 37/37 conformance each.**
 
 Monorepo for the SDKs a bot author installs to talk to the Chasky Bot API —
 filling the role `telegraf` and `python-telegram-bot` fill for Telegram.
@@ -13,9 +13,9 @@ decisions that belong to each bot author.
 
 | Delivery | Language | Package | Status |
 |---|---|---|---|
-| 1 | TypeScript | `@chasky/botsmith-sdk` | [`js/`](js/) — 31/31 conformance |
-| 2 | Go | `.../botsmith-sdk/go` | [`go/`](go/) — 31/31 conformance |
-| 3 | Python | `chasky-botsmith-sdk` | [`python/`](python/) — 31/31 conformance |
+| 1 | TypeScript | `@chasky/botsmith-sdk` | [`js/`](js/) — 37/37 conformance |
+| 2 | Go | `.../botsmith-sdk/go` | [`go/`](go/) — 37/37 conformance |
+| 3 | Python | `chasky-botsmith-sdk` | [`python/`](python/) — 37/37 conformance |
 
 ## Administration is a separate package, on purpose
 
@@ -48,7 +48,36 @@ contract). What keeps them apart now is cadence: administration follows the
 server's deltas, the runtime does not, and a change in one should never force a
 release of the other.
 
-All three pass the same 31 cases. The order was TypeScript → Go → Python, for
+### Rotating a developer key without dropping webhooks
+
+A bot's webhook is bound to the developer key it was registered with, and
+revoking that key **suspends** the webhook. Rotating is therefore moving the
+webhooks to the new key first, then revoking the old one:
+
+1. Issue key **B** in the web portal.
+2. Deploy B wherever the old key **A** was used.
+3. Call `rebind` with `from` set to A's preview, **authenticated with B**. With a
+   developer key, leave `to` out: the webhooks move to the key making the call.
+4. Revoke A. Nothing is bound to it any more, so nothing is suspended.
+
+Only the bound key changes — the URL, the secret and the delivery in flight do
+not — so the receiver notices nothing. The key itself never reaches the
+receiver.
+
+| | TypeScript | Go | Python |
+|---|---|---|---|
+| Move webhooks off A | `await admin.rebind({ from: "sk_a1b2c3" })` | `client.Rebind(ctx, admin.RebindParams{From: "sk_a1b2c3"})` | `await admin.rebind("sk_a1b2c3")` |
+| Which key a webhook is bound to | `(await client.getWebhookInfo()).developerKeyPreview` | `info.DeveloperKeyPreview` | `(await client.get_webhook_info()).developer_key_preview` |
+
+`rebind` answers how many webhooks it moved and which; repeating it moves none.
+A `WEBHOOK_KEY_REVOKED` failure means B was revoked while the call ran: the
+webhooks **did** move and are about to be suspended, so the error carries them
+(`result` in TypeScript and Python, the returned value next to the error in Go).
+`from` may be an already revoked key, which is also how suspended webhooks come
+back: rebind them to a live key, then reactivate them. Details in §2.3 of the
+[contract](docs/00-spec.md).
+
+All three pass the same 37 cases. The order was TypeScript → Go → Python, for
 the reason in §5 of the contract: **a conformance suite proves nothing with a
 single consumer**, and Go was the cheapest second port because the team already
 writes it.
@@ -65,7 +94,7 @@ case is not a tested runner.
 - **[docs/01-organization.md](docs/01-organization.md)** — how that contract
   survives three implementations without drifting: layout, what is invariant and
   what is idiomatic, conformance suite, versioning, work order.
-- **[conformance/](conformance/)** — 31 shared cases that turn the guarantees
+- **[conformance/](conformance/)** — 37 shared cases that turn the guarantees
   into failing tests. They get written **before** any SDK, and every guarantee in
   the contract has at least one.
 

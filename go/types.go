@@ -164,15 +164,21 @@ type WebhookInfo struct {
 	LastErrorMessage string
 	// State is empty while polling.
 	State string
+	// DeveloperKeyPreview is the preview (sk_ and six hex) of the developer key
+	// the webhook was registered with: which key a rotation has to move it off.
+	// Never the key and never its hash. Revoking that key suspends the webhook
+	// with WEBHOOK_KEY_REVOKED.
+	DeveloperKeyPreview string
 }
 
 type wireWebhookInfo struct {
-	URL                string `json:"url"`
-	HasSecretToken     bool   `json:"has_secret_token"`
-	PendingUpdateCount int64  `json:"pending_update_count"`
-	LastErrorDate      int64  `json:"last_error_date"`
-	LastErrorMessage   string `json:"last_error_message"`
-	State              string `json:"state"`
+	URL                 string `json:"url"`
+	HasSecretToken      bool   `json:"has_secret_token"`
+	PendingUpdateCount  int64  `json:"pending_update_count"`
+	LastErrorDate       int64  `json:"last_error_date"`
+	LastErrorMessage    string `json:"last_error_message"`
+	State               string `json:"state"`
+	DeveloperKeyPreview string `json:"developer_key_preview"`
 }
 
 // ChatAction is a closed set on purpose: Telegram's vocabulary is valid in

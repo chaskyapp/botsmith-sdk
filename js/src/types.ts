@@ -166,6 +166,13 @@ export interface WebhookInfo {
   lastErrorMessage?: string;
   /** Empty means polling. */
   state?: "active" | "suspended";
+  /**
+   * The preview (`sk_` and six hex) of the developer key the webhook was
+   * registered with: which key a rotation has to move it off. Never the key
+   * and never its hash. Revoking that key suspends the webhook with
+   * `WEBHOOK_KEY_REVOKED`.
+   */
+  developerKeyPreview?: string;
 }
 
 export interface WireWebhookInfo {
@@ -175,6 +182,7 @@ export interface WireWebhookInfo {
   last_error_date?: number;
   last_error_message?: string;
   state?: string;
+  developer_key_preview?: string;
 }
 
 /** The `{ok, result}` / `{ok:false, error_code, description}` envelope. */

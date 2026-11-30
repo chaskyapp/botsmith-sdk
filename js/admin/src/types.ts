@@ -138,6 +138,26 @@ export interface CommandResult {
   recoveryRequired?: boolean;
 }
 
+/** A bot whose webhook a `rebind` moved. */
+export interface BoundWebhook {
+  id: string;
+  name: string;
+  username: string;
+  /** The webhook's own state, which a rebind does not change. */
+  webhookState: string;
+}
+
+/**
+ * What `rebind` reports: how many webhooks it moved and which ones. Only the
+ * bots moved by THIS call — repeating it moves none and answers `moved: 0`.
+ */
+export interface RebindResult {
+  moved: number;
+  bots: BoundWebhook[];
+  /** `WEBHOOK_KEY_REBOUND` when `moved > 0`. A code, not rendered text. */
+  messageCode?: string;
+}
+
 export interface GrantView {
   targetID: string;
   revision: number;

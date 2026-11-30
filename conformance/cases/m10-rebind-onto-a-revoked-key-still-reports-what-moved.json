@@ -1,0 +1,43 @@
+{
+  "id": "m10-rebind-onto-a-revoked-key-still-reports-what-moved",
+  "kind": "management",
+  "contractVersion": "1.0",
+  "guarantee": "M6",
+  "title": "409 WEBHOOK_KEY_REVOKED from a rebind is a failure that still moved webhooks, and they reach the caller",
+  "why": "When the target key is revoked while a rebind runs, the server has ALREADY moved the webhooks onto it and answers 409 WEBHOOK_KEY_REVOKED with the same data a success carries. Within seconds those webhooks are suspended. An SDK that reads the error code and drops the body tells the owner nothing moved, when in fact every listed bot is about to stop receiving updates and must be moved again to a live key. The error is also neither stale state to retry nor lost access.",
+  "calls": [
+    {
+      "method": "rebind",
+      "args": { "from": "sk_a1b2c3" }
+    }
+  ],
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot-management/webhooks/rebind",
+        "body": { "from": "sk_a1b2c3" }
+      },
+      "respond": {
+        "status": 409,
+        "body": {
+          "ok": false,
+          "error": { "code": "WEBHOOK_KEY_REVOKED" },
+          "data": {
+            "moved": 1,
+            "bots": [
+              { "id": "bot-stranded-1", "name": "Payments", "username": "payments_bot", "webhookState": "active" }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "assert": {
+    "errorsReported": [
+      { "managementCode": "WEBHOOK_KEY_REVOKED", "retryable": false, "accessLost": false }
+    ],
+    "resultContains": ["bot-stranded-1", "payments_bot"]
+  },
+  "run": { "timeoutMs": 3000 }
+}

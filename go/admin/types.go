@@ -154,6 +154,24 @@ type CommandResult struct {
 func (CommandResult) String() string   { return "[admin command result redacted]" }
 func (CommandResult) GoString() string { return "[admin command result redacted]" }
 
+// BoundWebhook is a bot whose webhook a rebind moved.
+type BoundWebhook struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Username string `json:"username"`
+	// WebhookState is the webhook's own state, which a rebind does not change.
+	WebhookState string `json:"webhookState"`
+}
+
+// RebindResult is what Rebind reports: how many webhooks it moved and which.
+// Only the bots moved by THIS call — repeating it moves none and reports 0.
+type RebindResult struct {
+	Moved int            `json:"moved"`
+	Bots  []BoundWebhook `json:"bots"`
+	// MessageCode is WEBHOOK_KEY_REBOUND when Moved > 0. A code, not text.
+	MessageCode string `json:"messageCode,omitempty"`
+}
+
 type GrantView struct {
 	TargetID string `json:"targetID"`
 	Revision int64  `json:"revision"`

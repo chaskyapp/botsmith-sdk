@@ -43,6 +43,9 @@ import { AdminClient } from "@chasky/botsmith-sdk-admin";
 
 const admin = new AdminClient({ baseUrl, developerKey: asDeveloperKey(process.env.CHASKY_DEV_KEY) });
 const { enabled } = await admin.capability();
+
+// Rotation: authenticated with the NEW key, move the webhooks off the old one.
+const { moved, bots } = await admin.rebind({ from: "sk_a1b2c3" });
 ```
 
 Errors are `AdminError`, deliberately **not** the runtime's error type: a `409`
@@ -51,4 +54,5 @@ means another instance evicted you and the bot must stop. Same number, opposite
 instruction, so the two must not share a class.
 
 - Contract: [`../../docs/00-spec.md`](../../docs/00-spec.md) §6
-- Conformance cases: the four `m*` in [`../../conformance/cases/`](../../conformance/cases/)
+- Rotating a key without dropping webhooks (`rebind`): [`../../README.md`](../../README.md#rotating-a-developer-key-without-dropping-webhooks)
+- Conformance cases: the `m*` in [`../../conformance/cases/`](../../conformance/cases/)

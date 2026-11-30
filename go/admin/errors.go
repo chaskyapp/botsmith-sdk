@@ -16,7 +16,21 @@ const (
 	CodeTooManyAttempts  Code = "TOO_MANY_ATTEMPTS"
 	CodeUnavailable      Code = "UNAVAILABLE"
 	CodeRecoveryRequired Code = "RECOVERY_REQUIRED"
-	CodeUnknown          Code = "UNKNOWN"
+	// CodeWebhookKeyMismatch is a rebind with a developer key that names
+	// another key as To. A 403 that is NOT lost access: the request is wrong.
+	CodeWebhookKeyMismatch Code = "WEBHOOK_KEY_MISMATCH"
+	// CodeWebhookKeySame is a rebind whose From equals its To.
+	CodeWebhookKeySame Code = "WEBHOOK_KEY_SAME"
+	// CodeWebhookKeyNotFound means the preview does not resolve to a key of the
+	// caller.
+	CodeWebhookKeyNotFound Code = "WEBHOOK_KEY_NOT_FOUND"
+	// CodeWebhookKeyRequired is a rebind from a session without To. A developer
+	// key never gets it.
+	CodeWebhookKeyRequired Code = "WEBHOOK_KEY_REQUIRED"
+	// CodeWebhookKeyRevoked means the target key was revoked while a rebind
+	// moved webhooks onto it. Rebind returns what it moved next to the error.
+	CodeWebhookKeyRevoked Code = "WEBHOOK_KEY_REVOKED"
+	CodeUnknown           Code = "UNKNOWN"
 )
 
 type Error struct {

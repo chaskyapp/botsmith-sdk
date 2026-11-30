@@ -60,6 +60,12 @@ func (m *sdkManagement) Invoke(ctx context.Context, method string, args map[stri
 	result, err := m.call(ctx, method, args)
 	if err != nil {
 		m.errs = append(m.errs, toReportedManagement(err))
+		// A failure that still did something: Rebind's WEBHOOK_KEY_REVOKED
+		// returns the webhooks it moved next to the error, and they must reach
+		// the caller (M6).
+		if moved, ok := result.(admin.RebindResult); ok && len(moved.Bots) > 0 {
+			m.results = append(m.results, moved)
+		}
 		return
 	}
 	m.results = append(m.results, result)
@@ -95,6 +101,8 @@ func (m *sdkManagement) call(ctx context.Context, method string, args map[string
 		})
 	case "developerKeys":
 		return m.client.DeveloperKeys(ctx)
+	case "rebind":
+		return m.client.Rebind(ctx, admin.RebindParams{From: str(args["from"]), To: str(args["to"])})
 	case "grant":
 		return m.client.Grant(ctx, str(args["targetId"]), admin.GrantParams{
 			Enabled:          args["enabled"] == true,
