@@ -299,11 +299,12 @@ func (c *Client) GetWebhookInfo(ctx context.Context) (WebhookInfo, error) {
 		return WebhookInfo{}, err
 	}
 	info := WebhookInfo{
-		URL:                raw.URL,
-		HasSecretToken:     raw.HasSecretToken,
-		PendingUpdateCount: raw.PendingUpdateCount,
-		LastErrorMessage:   raw.LastErrorMessage,
-		State:              raw.State,
+		URL:                 raw.URL,
+		HasSecretToken:      raw.HasSecretToken,
+		PendingUpdateCount:  raw.PendingUpdateCount,
+		LastErrorMessage:    raw.LastErrorMessage,
+		State:               raw.State,
+		DeveloperKeyPreview: raw.DeveloperKeyPreview,
 	}
 	if raw.LastErrorDate > 0 {
 		info.LastErrorAt = time.Unix(raw.LastErrorDate, 0).UTC()
