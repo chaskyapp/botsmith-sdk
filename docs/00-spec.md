@@ -133,6 +133,7 @@ GET  <base>/bot-management/bots/{id}
 GET  <base>/bot-management/dialogue
 GET  <base>/bot-management/developer-keys
 POST <base>/bot-management/commands
+POST <base>/bot-management/webhooks/rebind
 PUT  <base>/bot-management/administrators/{id}
 ```
 
@@ -145,7 +146,8 @@ Nothing to do with the bot token. Different envelope: `{ok, data}` on success an
 
 Codes: `INVALID_INPUT` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404,
 `STALE_STATE` 409, `QUOTA_EXCEEDED` 422, `TOO_MANY_ATTEMPTS` 429,
-`UNAVAILABLE`/`RECOVERY_REQUIRED` 503.
+`UNAVAILABLE`/`RECOVERY_REQUIRED` 503. Server delta 26 adds the `WEBHOOK_KEY_*`
+codes below.
 
 `POST /commands` is not CRUD: it is a **conversational state machine** with
 optimistic concurrency control. Body:
@@ -185,6 +187,52 @@ of the secret's 256 bits — so that an owner can recognise a key they hold.
   or resetting the password does **not** kill keys: a key dies only by revocation.
 - `capability` announces `developerKeysEnabled`, so a client does not offer a
   menu that always fails.
+
+#### Webhooks and the key that registered them (server delta 26)
+
+A bot's webhook is bound to the developer key it was registered with, and
+**revoking that key suspends every webhook bound to it** (`WEBHOOK_KEY_REVOKED`).
+Updates pile up in the stream meanwhile; none is lost. The key never travels to
+the webhook's receiver, which still validates only the secret.
+
+The runtime's `getWebhookInfo` reports which key that is as
+`developer_key_preview` — the preview, never the key or its hash (§11) — so a bot
+can tell which key a rotation has to move it off without a session.
+
+`POST /webhooks/rebind` moves every webhook bound to one key onto another:
+
+```
+POST <base>/bot-management/webhooks/rebind
+{ "from": "sk_a1b2c3", "to": "sk_d4e5f6" }
+-> 200 { "moved": 2, "bots": [ { "id", "name", "username", "webhookState" } ],
+         "messageCode": "WEBHOOK_KEY_REBOUND" }
+```
+
+- Both keys go by **preview**. Only the bound key changes: the URL, the secret,
+  the webhook state and the delivery in flight do not, so the receiver notices
+  nothing.
+- **With a developer key, `to` is omitted** (or is the caller's own key): the
+  webhooks move to the key making the call. Naming any other key is
+  `WEBHOOK_KEY_MISMATCH` 403. A leaked key can therefore only pull webhooks
+  towards itself, which makes revoking it cut more, never less. A session names
+  `to`, a live key of the owner, or gets `WEBHOOK_KEY_REQUIRED` 422.
+- `from` may be live or revoked, which is also how webhooks suspended by a
+  revocation come back: rebind them to a live key, then `reactivatewebhook`.
+- `bots` lists only what **this** call moved. Repeating it moves nothing and
+  answers `moved: 0`.
+- `WEBHOOK_KEY_SAME` 400 when `from == to`; `WEBHOOK_KEY_NOT_FOUND` 404 when a
+  preview does not resolve to a key of the caller.
+- **`WEBHOOK_KEY_REVOKED` 409 is a failure that still moved webhooks.** The
+  target key was revoked mid-call; the envelope carries the same `data` a
+  success does, and those webhooks are suspended within seconds. The SDK hands
+  that `data` to the caller with the error (M6).
+
+**Rotating a key without dropping a webhook** — the procedure the SDK documents:
+
+1. Issue key B (in the web portal, or with the `newkey` dialogue).
+2. Deploy B wherever A was used.
+3. Call `rebind` with `from` set to A's preview, **authenticated with B**.
+4. Revoke A. Nothing is bound to it any more, so nothing is suspended.
 
 ---
 
@@ -729,16 +777,18 @@ to read in full before writing a bot.
   idempotent, so the runtime's shortcut retries it like any transient
   failure. (`g17` pair)
 
-#### Administration (M1–M5)
+#### Administration (M1–M6)
 
 These existed only as labels inside the conformance cases until 2026-09-11. Each
 names the cases that verify it.
 
 - **M1 — An unset optional field is omitted, never sent as `null`.** The server's
-  decoder rejects a `null` even where the field is optional. (`m1`)
+  decoder rejects a `null` even where the field is optional. (`m1`, `m9`)
 - **M2 — An administration error keeps its meaning.** `409 STALE_STATE` is
   retryable after re-reading, the opposite of the runtime's `409`; quota and rate
-  limits are not a loss of access. (`m2`, `m3`)
+  limits are not a loss of access, and neither is a `403 WEBHOOK_KEY_MISMATCH`:
+  errors are classified by the envelope's code, not the status. (`m2`, `m3`,
+  `m11`)
 - **M3 — A revealed credential reaches the caller once and stays nowhere else.**
   A bot token in `data.secret` or a developer key in `data.developerKey` comes
   back from the call itself, and never through an error, a warning or the
@@ -749,6 +799,10 @@ names the cases that verify it.
   (`m5`, `m6`)
 - **M5 — A listing reaches the caller with its values intact.** Asserted on
   values, never field names, which are idiomatic per language. (`m8`)
+- **M6 — A failure that still changed something says what it changed.** A
+  `rebind` answered `409 WEBHOOK_KEY_REVOKED` has already moved webhooks onto a
+  key that is now revoked; the moved bots reach the caller with the error.
+  (`m10`)
 
 ### 8.2 Delegated — explicitly, and worth reading
 
@@ -909,7 +963,7 @@ POST <base>/bot<TOKEN>/getWebhookInfo   ->  WebhookInfo
 ```
 WebhookInfo {
   url, has_secret_token, pending_update_count,
-  last_error_date?, last_error_message?, state?
+  last_error_date?, last_error_message?, state?, developer_key_preview?
 }
 ```
 
@@ -922,6 +976,9 @@ smooths over:
   working webhook would confuse more than it explains.
 - **An empty `state` means the bot has no destination registered and is still
   polling.** `active` and `suspended` are the webhook states.
+- **`developer_key_preview` is the preview of the key the webhook was registered
+  with** (server delta 26), never the key or its hash. Revoking that key
+  suspends the webhook; see §2.3 for how to rotate it without a gap.
 
 What this section got right, and why it cost nothing to be wrong: **D4 kept the
 webhook as a transport seam with no commitment to its shape.** So there is

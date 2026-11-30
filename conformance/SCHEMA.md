@@ -218,7 +218,7 @@ and waiting.
 ```
 
 - `calls[].method` is the client method: `capability`, `bots`, `bot`,
-  `dialogue`, `command`, `createBot`, `developerKeys`, `grant`.
+  `dialogue`, `command`, `createBot`, `developerKeys`, `rebind`, `grant`.
 - `calls[].args` are its named arguments, as the SDK exposes them.
 - `exchanges` and the matchers work exactly as above. `repeat`, `handlerRuns`
   and `botStopped` do not apply: nothing polls.
@@ -231,7 +231,7 @@ Management adds five assertion fields:
 | `errorsReported[].retryable` | whether re-reading and retrying is the right response |
 | `errorsReported[].accessLost` | whether this means administration was revoked |
 | `secretReturnedOnce` / `secretNotIn` | the revealed token reaches the return value and nowhere else |
-| `resultContains` | each string is a VALUE that must appear in what the calls returned. Never a field name: names are idiomatic per language |
+| `resultContains` | each string is a VALUE that must appear in what the calls returned. Never a field name: names are idiomatic per language. A failure that still carries a result — `rebind` answering `WEBHOOK_KEY_REVOKED` — counts as returned: the adapter adds it to the results (M6) |
 
 `retryable` and `accessLost` look like they break the rule against asserting
 anything idiomatic, and they would if a case named an error class. They do not:

@@ -115,11 +115,12 @@ imagines the need.
   Covering it means either a third case kind or widening `calls` to reach the raw
   client. Left undone deliberately: the same rule that kept `run.stopAfterMs`
   out until a case needed it. Now one does, so this is the next thing the format
-  should grow.
+  should grow. `developer_key_preview` (server delta 26) is the newest field it
+  leaves unproven.
 
 
 **The management cases have not yet met a real server.** Conformance proves them
-against a fake that answers what the eight `m*` cases declare; only a live run
+against a fake that answers what the eleven `m*` cases declare; only a live run
 proves those cases describe the real thing — the gap that found `chat.id`
 carrying `bot:` twice on the runtime side.
 

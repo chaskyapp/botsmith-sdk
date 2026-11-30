@@ -30,7 +30,13 @@ from chasky_botsmith_admin import AdminClient
 
 admin = AdminClient(base_url=..., developer_key=as_developer_key(os.environ["CHASKY_DEV_KEY"]))
 capability = await admin.capability()
+
+# Rotation: authenticated with the NEW key, move the webhooks off the old one.
+result = await admin.rebind("sk_a1b2c3")
 ```
+
+Rotating a key without dropping webhooks is described in the
+[repository README](../../README.md#rotating-a-developer-key-without-dropping-webhooks).
 
 Errors are `AdminError`, deliberately **not** the runtime's type: a `409` here
 means `STALE_STATE` — re-read and retry — while a `409` on the runtime means

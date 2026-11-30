@@ -37,4 +37,12 @@
 // The server's decoder is strict: an unknown field, a duplicate field, or a
 // null — even where the field is optional — is 400 INVALID_INPUT. Every request
 // body here is therefore built field by field, adding only what is set.
+//
+// # Rotating a developer key
+//
+// A bot's webhook is bound to the developer key it was registered with, and
+// revoking that key suspends it. To rotate without a gap: issue key B, deploy
+// it, call Rebind with From set to the old key's preview using a client built
+// with B, then revoke the old key. Only the bound key changes; the URL, the
+// secret and the delivery in flight do not.
 package admin
