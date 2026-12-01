@@ -36,7 +36,7 @@ export const MAX_TIMEOUT_SECONDS = 30;
 /** getChatHistory's page ceiling; the server's default page is 50. */
 export const MAX_HISTORY_LIMIT = 100;
 
-export const DEFAULT_BASE_URL = "https://api.chasky.io/api/v1";
+export const DEFAULT_BASE_URL = "https://apiserver.chasky.io/api/v1";
 
 export interface ChaskyBotClientOptions {
   token: string;

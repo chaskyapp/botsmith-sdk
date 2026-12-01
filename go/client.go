@@ -23,7 +23,7 @@ const (
 	MaxHistoryLimit = 100
 )
 
-const DefaultBaseURL = "https://api.chasky.io/api/v1"
+const DefaultBaseURL = "https://apiserver.chasky.io/api/v1"
 
 type Options struct {
 	Token   string

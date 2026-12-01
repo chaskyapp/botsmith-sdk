@@ -36,7 +36,7 @@ MAX_TIMEOUT_SECONDS = 30
 #: get_chat_history's page ceiling; the server's default page is 50.
 MAX_HISTORY_LIMIT = 100
 
-DEFAULT_BASE_URL = "https://api.chasky.io/api/v1"
+DEFAULT_BASE_URL = "https://apiserver.chasky.io/api/v1"
 
 
 class Client:
