@@ -14,9 +14,10 @@
   },
   "scripts": {
     "conformance": "tsx conformance/run.ts",
+    "test:unit": "tsx conformance/polling-default.test.ts",
     "typecheck": "tsc --noEmit",
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
-    "prepublishOnly": "npm run typecheck && npm run conformance && npm run build"
+    "prepublishOnly": "npm run typecheck && npm run test:unit && npm run conformance && npm run build"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

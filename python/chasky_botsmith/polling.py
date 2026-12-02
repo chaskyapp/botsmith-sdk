@@ -38,7 +38,18 @@ class Transport(Protocol):
         ...
 
 
+#: The long-poll timeout used when ``timeout_seconds`` is not set. The server's
+#: own default is 0, which answers immediately; a loop that asks again with no
+#: pause is short polling in a tight loop, so the runtime never leaves the
+#: timeout unset.
+DEFAULT_POLL_TIMEOUT_SECONDS = 25
+
+
 class Polling:
+    """``timeout_seconds=None`` (the default) means "not set" and uses
+    ``DEFAULT_POLL_TIMEOUT_SECONDS``; an explicit ``0`` is honoured as short
+    polling. Values above the server maximum are clamped by the client."""
+
     kind = "polling"
 
     def __init__(
@@ -50,7 +61,9 @@ class Polling:
         retry_max: float = 8.0,
     ) -> None:
         self._limit = limit
-        self._timeout_seconds = timeout_seconds
+        self._timeout_seconds = (
+            DEFAULT_POLL_TIMEOUT_SECONDS if timeout_seconds is None else timeout_seconds
+        )
         self._retry_base = retry_base
         self._retry_max = retry_max
 

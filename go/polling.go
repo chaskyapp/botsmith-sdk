@@ -27,8 +27,19 @@ type Transport interface {
 	Run(ctx context.Context, deps TransportDeps) error
 }
 
+// DefaultPollTimeoutSeconds is the long-poll timeout the runtime uses when
+// PollingOptions.TimeoutSeconds is not set. The server's own default is 0, which
+// answers immediately; a loop that asks again with no pause is short polling in
+// a tight loop, so the runtime never leaves the timeout unset.
+const DefaultPollTimeoutSeconds = 25
+
 type PollingOptions struct {
-	Limit          int
+	Limit int
+	// TimeoutSeconds is the long-poll timeout. Zero means "not set" and uses
+	// DefaultPollTimeoutSeconds: Go's int cannot tell unset from an explicit 0,
+	// so short polling is not available through the runtime. Use
+	// Client.GetUpdates directly for that. Values above MaxTimeoutSeconds are
+	// clamped by the client.
 	TimeoutSeconds int
 	// RetryBase is the first delay after a transient failure; it doubles, with
 	// jitter, up to RetryMax.
@@ -52,6 +63,11 @@ func (p *poller) Run(ctx context.Context, deps TransportDeps) error {
 		maxDelay = 8 * time.Second
 	}
 
+	timeout := p.opts.TimeoutSeconds
+	if timeout == 0 {
+		timeout = DefaultPollTimeoutSeconds
+	}
+
 	// The ENTIRE state of the loop: one integer.
 	//
 	// It is both the dedup threshold (G3) and the source of the offset (G2),
@@ -69,7 +85,7 @@ func (p *poller) Run(ctx context.Context, deps TransportDeps) error {
 		batch, err := deps.Client.GetUpdates(ctx, GetUpdatesParams{
 			Offset:         lastSeen + 1,
 			Limit:          p.opts.Limit,
-			TimeoutSeconds: p.opts.TimeoutSeconds,
+			TimeoutSeconds: timeout,
 		})
 		if err != nil {
 			if ctx.Err() != nil {

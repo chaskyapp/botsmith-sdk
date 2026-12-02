@@ -30,6 +30,7 @@ Go ships second.
 | `g4-same-key-when-retrying-one-message` | A retry with a fresh key is not a retry, it is a duplicate |
 | `g5-transport-error-does-not-leak-the-token` | The token is in the path, so errors are born contaminated |
 | `g6-timeout-clamped-to-server-maximum` | A reasonable value must not become a 400 |
+| `g6-unset-timeout-long-polls-by-default` | An unset timeout must not be short polling in a tight loop |
 | `g7-401-stops-the-bot` | Terminal means terminal |
 | `g7-500-retries-with-backoff` | The mirror: transient means retry |
 | `g7-409-stops-and-sends-nothing-more` | Retrying a 409 is an eviction war |

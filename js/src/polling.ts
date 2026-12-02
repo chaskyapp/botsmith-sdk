@@ -24,8 +24,21 @@ export interface Transport {
   run(deps: TransportDeps): Promise<void>;
 }
 
+/**
+ * The long-poll timeout the runtime uses when `timeoutSeconds` is not set. The
+ * server's own default is 0, which answers immediately; a loop that asks again
+ * with no pause is short polling in a tight loop, so the runtime never leaves
+ * the timeout unset.
+ */
+export const DEFAULT_POLL_TIMEOUT_SECONDS = 25;
+
 export interface PollingOptions {
   limit?: number | undefined;
+  /**
+   * Long-poll timeout. `undefined` means "not set" and uses
+   * {@link DEFAULT_POLL_TIMEOUT_SECONDS}; an explicit `0` is honoured as short
+   * polling. Values above the server maximum are clamped by the client.
+   */
   timeoutSeconds?: number | undefined;
   /** First retry delay for transient failures; doubles, with jitter. */
   retryBaseMs?: number | undefined;
@@ -43,6 +56,7 @@ async function runPollingLoop(options: PollingOptions, deps: TransportDeps): Pro
   const { client, onUpdate, onError, onFatal, signal } = deps;
   const baseMs = options.retryBaseMs ?? 250;
   const maxMs = options.retryMaxMs ?? 8000;
+  const timeoutSeconds = options.timeoutSeconds ?? DEFAULT_POLL_TIMEOUT_SECONDS;
 
   /**
    * The ENTIRE state of the loop: one integer.
@@ -58,7 +72,7 @@ async function runPollingLoop(options: PollingOptions, deps: TransportDeps): Pro
     let batch: Update[];
     try {
       batch = await client.getUpdates(
-        { offset: lastSeen + 1, limit: options.limit, timeoutSeconds: options.timeoutSeconds },
+        { offset: lastSeen + 1, limit: options.limit, timeoutSeconds },
         signal,
       );
       consecutiveFailures = 0;

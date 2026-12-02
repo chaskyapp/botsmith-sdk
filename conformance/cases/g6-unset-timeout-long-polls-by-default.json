@@ -1,0 +1,28 @@
+{
+  "id": "g6-unset-timeout-long-polls-by-default",
+  "contractVersion": "1.0",
+  "guarantee": "G6",
+  "title": "An unset poll timeout long-polls instead of hammering the server",
+  "why": "The server's own default `timeout` is 0: it answers at once. A runtime that forwards an unset timeout as 0 and asks again with no pause is short polling in a tight loop (tens of thousands of requests in a few seconds against a local stub), burning CPU, quota and the server's rate limit. The runtime must fill in a long-poll timeout of 25 seconds when the author does not choose one.",
+
+  "bot": {
+    "transport": "polling",
+    "options": { "limit": 50 },
+    "handler": { "kind": "noop" }
+  },
+
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": { "offset": 0, "timeout": 25 }
+      },
+      "respond": { "status": 200, "body": { "ok": true, "result": [] } },
+      "repeat": true
+    }
+  ],
+
+  "assert": { "botStopped": false },
+  "run": { "timeoutMs": 3000 }
+}
