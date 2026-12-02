@@ -641,7 +641,7 @@ before the server does is free.
 const bot = createBot({
   token: process.env.CHASKY_BOT_TOKEN!,
   baseUrl: process.env.CHASKY_API,          // default: production
-  transport: polling({ limit: 50, timeoutSeconds: 25 }),  // the only one today (§11)
+  transport: polling({ limit: 50, timeoutSeconds: 25 }),  // the only one today (§11); timeoutSeconds defaults to 25 if omitted
 });
 
 bot.command("start", ctx => ctx.reply("Hi, I'm pepi."));
@@ -707,8 +707,16 @@ to read in full before writing a bot.
   errors, and recursively through `cause`, `stack` and any field carrying a URL.
 - **G6 — Clamping `limit` and `timeout`.** A reasonable `timeout: 60` must not
   turn into a `400`; it is clamped to the server's maximum and a warning is
-  emitted. Values the server rejects outright — negatives, `limit: 0` — are
-  rejected in the SDK, with the reason, before spending a request.
+  emitted. The runtime's polling transport also **defaults an unset timeout to
+  25 seconds** (the raw `getUpdates` keeps the server's default of `0`): an unset
+  value would otherwise be forwarded as `0`, the server would answer at once and
+  the loop would short-poll in a tight loop. In TypeScript and Python `undefined`
+  / `None` is "unset" and an explicit `0` is honoured; Go's `int` cannot tell the
+  two apart, so there `0` means "use the default" and short polling is only
+  available through `Client.GetUpdates`. The SDK's own HTTP client allows more
+  than the 30 s maximum (+15 s) so an idle poll is never a transport error; a
+  custom HTTP client must do the same. Values the server rejects outright —
+  negatives, `limit: 0` — are rejected in the SDK, with the reason, before spending a request.
 - **G7 — Backoff retry on the transient, a hard stop on the terminal.** `401`,
   `403 BOT_SUSPENDED` and **`409 CONFLICT_POLLING`** stop the bot and fire
   `onFatal`: retrying a revoked token is infinite noise, and retrying a `409` is

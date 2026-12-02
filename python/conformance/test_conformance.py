@@ -135,3 +135,41 @@ class ConformanceTest(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PollingDefaultTimeoutTest(unittest.IsolatedAsyncioTestCase):
+    """An unset timeout_seconds must not become short polling.
+
+    The server's own default is 0 (answer at once), so forwarding it would make
+    the loop ask again with no pause. The runtime fills in
+    DEFAULT_POLL_TIMEOUT_SECONDS; an explicit value, 0 included, is the author's
+    choice and is left alone.
+    """
+
+    async def _timeout_sent(self, **options: int) -> int | None:
+        from chasky_botsmith.polling import Polling, TransportDeps
+
+        seen: list[int | None] = []
+
+        class StubClient:
+            async def get_updates(self, **kwargs: int | None) -> list[object]:
+                seen.append(kwargs["timeout_seconds"])
+                raise asyncio.CancelledError  # one request is enough
+
+        deps = TransportDeps(client=StubClient(), on_update=_noop, on_error=lambda _e: None)  # type: ignore[arg-type]
+        with self.assertRaises(asyncio.CancelledError):
+            await Polling(**options).run(deps)
+        return seen[0]
+
+    async def test_unset_uses_the_long_poll_default(self) -> None:
+        from chasky_botsmith.polling import DEFAULT_POLL_TIMEOUT_SECONDS
+
+        self.assertEqual(await self._timeout_sent(), DEFAULT_POLL_TIMEOUT_SECONDS)
+
+    async def test_explicit_values_are_kept(self) -> None:
+        self.assertEqual(await self._timeout_sent(timeout_seconds=10), 10)
+        self.assertEqual(await self._timeout_sent(timeout_seconds=0), 0)
+
+
+async def _noop(_update: object) -> None:
+    return None
