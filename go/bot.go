@@ -27,6 +27,9 @@ type ReplyOptions struct {
 	ReplyToMessageID MessageID
 	// Mentions maps the name as it appears in the text to a user id (G12).
 	Mentions map[string]UserID
+	// ReplyMarkup is the buttons under the reply, built with InlineKeyboard
+	// (G18).
+	ReplyMarkup *InlineKeyboardMarkup
 }
 
 // Reply sends to this update's chat with a managed Idempotency-Key.
@@ -39,6 +42,7 @@ func (e *Event) ReplyWith(ctx context.Context, text string, o ReplyOptions) (*Me
 	return sendWithRetry(ctx, e.client, SendMessageParams{
 		ReplyToMessageID: o.ReplyToMessageID,
 		Mentions:         o.Mentions,
+		ReplyMarkup:      o.ReplyMarkup,
 		// G9: the chat id goes back exactly as it arrived. Never parsed, never
 		// rebuilt — a real chat id carries "bot:" twice, and anything that
 		// takes it apart breaks against a live server.
@@ -54,6 +58,8 @@ type DocumentOptions struct {
 	Caption          string
 	ReplyToMessageID MessageID
 	Mentions         map[string]UserID
+	// ReplyMarkup is the buttons under the document (G18).
+	ReplyMarkup *InlineKeyboardMarkup
 }
 
 // ReplyDocument sends a file to this update's chat with a managed
@@ -67,6 +73,7 @@ func (e *Event) ReplyDocument(ctx context.Context, file InputFile, o DocumentOpt
 			Caption:          o.Caption,
 			ReplyToMessageID: o.ReplyToMessageID,
 			Mentions:         o.Mentions,
+			ReplyMarkup:      o.ReplyMarkup,
 			IdempotencyKey:   key,
 		})
 	}, e.attempts, e.onError)
@@ -97,6 +104,45 @@ func (e *Event) History(limit int) *HistoryPager {
 
 type Handler func(ctx context.Context, e *Event) error
 
+// CallbackEvent is a tap on one of the bot's callback buttons (G18).
+type CallbackEvent struct {
+	Update Update
+	Query  *CallbackQuery
+
+	client   *Client
+	attempts int
+	onError  func(error)
+}
+
+// AnswerOptions are the optional parts of an answer to a tap.
+type AnswerOptions struct {
+	// Text is shown only to the person who tapped, up to 200 characters.
+	Text string
+	// ShowAlert shows Text as a dialog instead of a brief notice.
+	ShowAlert bool
+}
+
+// Answer calls AnswerCallbackQuery for this tap. Call it once: a second answer
+// is 400 CALLBACK_QUERY_ALREADY_ANSWERED, returned and never retried. A
+// transient failure (a 429, a 5xx, the network) is retried. The runtime never
+// answers on its own: a tap left unanswered ends its loading state after 15
+// seconds.
+func (e *CallbackEvent) Answer(ctx context.Context, o AnswerOptions) error {
+	_, err := retry(ctx, func() (struct{}, error) {
+		return struct{}{}, e.client.AnswerCallbackQuery(ctx, AnswerCallbackQueryParams{
+			CallbackQueryID: e.Query.ID,
+			Text:            o.Text,
+			ShowAlert:       o.ShowAlert,
+		})
+	}, e.attempts, e.onError)
+	return err
+}
+
+// Client is the raw client, to send or edit beyond the answer.
+func (e *CallbackEvent) Client() *Client { return e.client }
+
+type CallbackHandler func(ctx context.Context, e *CallbackEvent) error
+
 type BotOptions struct {
 	Options
 	Transport Transport
@@ -115,6 +161,7 @@ type Bot struct {
 	commands       map[string]Handler
 	handlers       []Handler
 	attachments    []Handler
+	callbacks      []CallbackHandler
 	updateHandlers []func(ctx context.Context, u *Update) error
 	onErrors       []func(error)
 	// username is learned from getMe the first time a suffixed command needs
@@ -162,6 +209,16 @@ func (b *Bot) HandleAttachment(h Handler) *Bot {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.attachments = append(b.attachments, h)
+	return b
+}
+
+// HandleCallbackQuery registers a handler for a tap on a callback button. The
+// update carries no Message, so the command and text handlers never see it
+// (G18).
+func (b *Bot) HandleCallbackQuery(h CallbackHandler) *Bot {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.callbacks = append(b.callbacks, h)
 	return b
 }
 
@@ -228,6 +285,9 @@ func (b *Bot) dispatch(ctx context.Context, update Update) error {
 			return err
 		}
 	}
+	if update.CallbackQuery != nil {
+		return b.dispatchCallback(ctx, update)
+	}
 	if update.Message == nil {
 		return nil
 	}
@@ -266,6 +326,25 @@ func (b *Bot) dispatch(ctx context.Context, update Update) error {
 	b.mu.Unlock()
 
 	for _, fn := range fallbacks {
+		if err := fn(ctx, event); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (b *Bot) dispatchCallback(ctx context.Context, update Update) error {
+	b.mu.Lock()
+	handlers := append([]CallbackHandler{}, b.callbacks...)
+	b.mu.Unlock()
+	event := &CallbackEvent{
+		Update:   update,
+		Query:    update.CallbackQuery,
+		client:   b.client,
+		attempts: b.attempts,
+		onError:  b.emitError,
+	}
+	for _, fn := range handlers {
 		if err := fn(ctx, event); err != nil {
 			return err
 		}

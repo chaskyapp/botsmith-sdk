@@ -30,9 +30,10 @@ client gets wrong:
   exception this package raises has been redacted first.
 """
 
-from .bot import Bot, Event, Handler, UpdateHandler
+from .bot import Bot, CallbackEvent, CallbackHandler, Event, Handler, UpdateHandler
 from .client import (
     DEFAULT_BASE_URL,
+    MAX_CALLBACK_ANSWER_CHARACTERS,
     MAX_HISTORY_LIMIT,
     MAX_LIMIT,
     MAX_TIMEOUT_SECONDS,
@@ -40,6 +41,8 @@ from .client import (
 )
 from .errors import (
     BOT_NOT_A_MEMBER,
+    CALLBACK_QUERY_ALREADY_ANSWERED,
+    CALLBACK_QUERY_NOT_FOUND,
     INVALID_CODE_POINT,
     MENTION_NOT_A_MEMBER,
     MESSAGE_NOT_FOUND,
@@ -52,17 +55,35 @@ from .errors import (
     UsageError,
 )
 from .files import MAX_DOCUMENT_BYTES, InputFile
+from .keyboard import (
+    BUTTON_URL_INVALID,
+    CALLBACK_DATA_TOO_LONG,
+    MAX_BUTTON_TEXT_CHARACTERS,
+    MAX_BUTTON_URL_BYTES,
+    MAX_CALLBACK_DATA_BYTES,
+    MAX_KEYBOARD_BUTTONS,
+    MAX_KEYBOARD_BUTTONS_PER_ROW,
+    MAX_KEYBOARD_ROWS,
+    REPLY_MARKUP_INVALID,
+    callback_button,
+    inline_keyboard,
+    url_button,
+    validate_keyboard,
+)
 from .polling import Polling, Transport
 from .reactions import MAX_REACTION_CODE_POINTS, reaction_key
 from .types import (
     Attachment,
     BotIdentity,
     BotMessage,
+    CallbackQuery,
     Chat,
     ChatAction,
     ChatHistoryPage,
     ChatMemberState,
     ChatMemberUpdated,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
     Mention,
     ReplyTo,
     Update,
@@ -71,6 +92,27 @@ from .types import (
 )
 
 __all__ = [
+    "BUTTON_URL_INVALID",
+    "CALLBACK_DATA_TOO_LONG",
+    "CALLBACK_QUERY_ALREADY_ANSWERED",
+    "CALLBACK_QUERY_NOT_FOUND",
+    "CallbackEvent",
+    "CallbackHandler",
+    "CallbackQuery",
+    "InlineKeyboardButton",
+    "InlineKeyboardMarkup",
+    "MAX_BUTTON_TEXT_CHARACTERS",
+    "MAX_BUTTON_URL_BYTES",
+    "MAX_CALLBACK_ANSWER_CHARACTERS",
+    "MAX_CALLBACK_DATA_BYTES",
+    "MAX_KEYBOARD_BUTTONS",
+    "MAX_KEYBOARD_BUTTONS_PER_ROW",
+    "MAX_KEYBOARD_ROWS",
+    "REPLY_MARKUP_INVALID",
+    "callback_button",
+    "inline_keyboard",
+    "url_button",
+    "validate_keyboard",
     "BOT_NOT_A_MEMBER",
     "INVALID_CODE_POINT",
     "MENTION_NOT_A_MEMBER",

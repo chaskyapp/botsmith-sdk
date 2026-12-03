@@ -86,6 +86,23 @@ type Message struct {
 	// AttachmentsTruncated reports that the message had more than the 10
 	// attachments delivered.
 	AttachmentsTruncated bool
+	// ReplyMarkup is the keyboard the message carries. Only on the bot's own
+	// messages: a sent message, its history, and the message of a
+	// CallbackQuery (G18). Nil when it has none.
+	ReplyMarkup *InlineKeyboardMarkup
+}
+
+// CallbackQuery is a person tapping a callback button of one of the bot's
+// messages (G18).
+type CallbackQuery struct {
+	// ID answers it with AnswerCallbackQuery, once, within 15 minutes.
+	ID string
+	// From is who tapped.
+	From User
+	// Message is the message tapped, with the keyboard it had when tapped.
+	Message *Message
+	// Data is the tapped button's CallbackData, exactly as the bot set it.
+	Data string
 }
 
 // ChatHistoryPage is one page of GetChatHistory, newest message first (G16).
@@ -130,9 +147,10 @@ type Mention struct {
 }
 
 type Update struct {
-	ID           UpdateID
-	Message      *Message
-	MyChatMember *ChatMemberUpdated
+	ID            UpdateID
+	Message       *Message
+	MyChatMember  *ChatMemberUpdated
+	CallbackQuery *CallbackQuery
 	// Raw is the update exactly as the server sent it. For a kind this version
 	// has no field for it is the only way to read it, and it still arrives (G10).
 	Raw json.RawMessage
@@ -233,6 +251,7 @@ type wireMessage struct {
 		From      *wireUser `json:"from"`
 		Text      string    `json:"text"`
 	} `json:"reply_to_message"`
+	ReplyMarkup *wireKeyboard `json:"reply_markup"`
 }
 
 type wireChatHistory struct {
@@ -253,9 +272,17 @@ type wireAttachment struct {
 }
 
 type wireUpdate struct {
-	UpdateID     int64             `json:"update_id"`
-	Message      *wireMessage      `json:"message"`
-	MyChatMember *wireMemberUpdate `json:"my_chat_member"`
+	UpdateID      int64              `json:"update_id"`
+	Message       *wireMessage       `json:"message"`
+	MyChatMember  *wireMemberUpdate  `json:"my_chat_member"`
+	CallbackQuery *wireCallbackQuery `json:"callback_query"`
+}
+
+type wireCallbackQuery struct {
+	ID      string       `json:"id"`
+	From    *wireUser    `json:"from"`
+	Message *wireMessage `json:"message"`
+	Data    string       `json:"data"`
 }
 
 // toUpdate keeps the raw bytes: a kind without a field here still becomes an
@@ -270,6 +297,9 @@ func (u wireUpdate) toUpdate(raw json.RawMessage) Update {
 			OldState: ChatMemberState(m.OldState),
 			NewState: ChatMemberState(m.NewState),
 		}
+	}
+	if q := u.CallbackQuery; q != nil {
+		out.CallbackQuery = &CallbackQuery{ID: q.ID, From: q.From.toUser(), Message: q.Message.toMessage(), Data: q.Data}
 	}
 	return out
 }
@@ -311,5 +341,6 @@ func (m *wireMessage) toMessage() *Message {
 	if r := m.ReplyTo; r != nil {
 		out.ReplyTo = &ReplyTo{MessageID: r.MessageID, From: r.From.toUser(), Text: r.Text}
 	}
+	out.ReplyMarkup = m.ReplyMarkup.toMarkup()
 	return out
 }

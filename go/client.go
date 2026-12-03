@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Server maximums, hardcoded because the server does not publish them yet
@@ -147,6 +148,9 @@ type SendMessageParams struct {
 	// Mentions maps the name as it appears in Text to a user id (G12). Sent
 	// only when non-empty: the server rejects a null or empty field.
 	Mentions map[string]UserID
+	// ReplyMarkup is the buttons under the message. Refused before any request
+	// when the server would refuse it (G18); build it with InlineKeyboard.
+	ReplyMarkup *InlineKeyboardMarkup
 }
 
 func (c *Client) SendMessage(ctx context.Context, p SendMessageParams) (*Message, error) {
@@ -159,6 +163,12 @@ func (c *Client) SendMessage(ctx context.Context, p SendMessageParams) (*Message
 	}
 	if len(p.Mentions) > 0 {
 		body["mentions"] = p.Mentions
+	}
+	if p.ReplyMarkup != nil {
+		if err := p.ReplyMarkup.Validate(); err != nil {
+			return nil, err
+		}
+		body["reply_markup"] = p.ReplyMarkup.toWire()
 	}
 	var headers map[string]string
 	if p.IdempotencyKey != "" {
@@ -289,6 +299,54 @@ func (c *Client) SetMessageReaction(ctx context.Context, chatID ChatID, messageI
 	body := map[string]any{"chat_id": chatID, "message_id": messageID, "reaction": key}
 	var ok bool
 	return c.call(ctx, "setMessageReaction", body, nil, &ok)
+}
+
+// MaxCallbackAnswerRunes is the server's ceiling for AnswerCallbackQuery's
+// Text, in characters.
+const MaxCallbackAnswerRunes = 200
+
+// Codes answerCallbackQuery answers with. Neither is worth retrying.
+const (
+	// DescCallbackQueryNotFound: the id is unknown, another bot's, or older
+	// than 15 minutes.
+	DescCallbackQueryNotFound = "CALLBACK_QUERY_NOT_FOUND"
+	// DescCallbackQueryAlreadyAnswered: the tap was already answered.
+	DescCallbackQueryAlreadyAnswered = "CALLBACK_QUERY_ALREADY_ANSWERED"
+)
+
+// AnswerCallbackQueryParams answers a tap on a callback button.
+type AnswerCallbackQueryParams struct {
+	CallbackQueryID string
+	// Text is shown only to the person who tapped, up to 200 characters.
+	// Empty just ends the loading state.
+	Text string
+	// ShowAlert shows Text as a dialog with a button to close it, instead of a
+	// brief notice.
+	ShowAlert bool
+}
+
+// AnswerCallbackQuery answers a tap on a callback button (G18).
+//
+// A tap is answered once: a second answer is 400
+// CALLBACK_QUERY_ALREADY_ANSWERED, and an unknown or expired id is 400
+// CALLBACK_QUERY_NOT_FOUND.
+func (c *Client) AnswerCallbackQuery(ctx context.Context, p AnswerCallbackQueryParams) error {
+	if p.CallbackQueryID == "" {
+		return &UsageError{Message: "answerCallbackQuery requires a CallbackQueryID"}
+	}
+	if n := utf8.RuneCountInString(p.Text); n > MaxCallbackAnswerRunes {
+		return &UsageError{Message: fmt.Sprintf("%s: the answer is %d characters; the limit is %d", "TEXT_TOO_LONG", n, MaxCallbackAnswerRunes)}
+	}
+	body := map[string]any{"callback_query_id": p.CallbackQueryID}
+	if p.Text != "" {
+		body["text"] = p.Text
+	}
+	// Only when true: false is the server's default and a null is refused (M1).
+	if p.ShowAlert {
+		body["show_alert"] = true
+	}
+	var ok bool
+	return c.call(ctx, "answerCallbackQuery", body, nil, &ok)
 }
 
 // GetWebhookInfo reports the bot's webhook state. An empty State means it is

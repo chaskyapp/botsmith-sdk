@@ -1,5 +1,6 @@
 import { ChaskyApiError, ChaskyDownloadError, ChaskyTransportError, ChaskyUsageError } from "./errors.js";
 import { MAX_DOCUMENT_BYTES, multipartBody, type InputFile } from "./files.js";
+import { fromWireKeyboard, toWireKeyboard, validateKeyboard } from "./keyboard.js";
 import { reactionKey } from "./reactions.js";
 import { redactError } from "./redact.js";
 import type {
@@ -7,12 +8,14 @@ import type {
   BotIdentity,
   BotMessage,
   BotUser,
+  CallbackQuery,
   Chat,
   ChatHistoryPage,
   ChatMemberState,
   ChatAction,
   ChatID,
   Envelope,
+  InlineKeyboardMarkup,
   MessageID,
   Update,
   UserID,
@@ -62,6 +65,11 @@ export interface SendMessageParams {
    * chat, at most 20; otherwise the server answers 400 and writes nothing.
    */
   mentions?: Record<string, UserID> | undefined;
+  /**
+   * Buttons under the message. Refused before any request when the server
+   * would refuse it (G18); build it with `inlineKeyboard`.
+   */
+  replyMarkup?: InlineKeyboardMarkup | undefined;
 }
 
 export interface SendDocumentParams {
@@ -72,7 +80,20 @@ export interface SendDocumentParams {
   replyToMessageId?: MessageID | undefined;
   /** As in sendMessage, naming people as they appear in `caption`. */
   mentions?: Record<string, UserID> | undefined;
+  /** As in sendMessage. */
+  replyMarkup?: InlineKeyboardMarkup | undefined;
 }
+
+export interface AnswerCallbackQueryParams {
+  callbackQueryId: string;
+  /** Shown only to the person who tapped. Up to 200 characters; omit to just end the loading state. */
+  text?: string | undefined;
+  /** A dialog with a button to close it, instead of a brief notice. */
+  showAlert?: boolean | undefined;
+}
+
+/** The server's ceiling for answerCallbackQuery's `text`, in characters. */
+export const MAX_CALLBACK_ANSWER_CHARACTERS = 200;
 
 export interface GetChatHistoryParams {
   chatId: ChatID;
@@ -153,6 +174,10 @@ export class ChaskyBotClient {
     if (params.replyToMessageId !== undefined) body["reply_to_message_id"] = params.replyToMessageId;
     // Only when there is something to send: the server rejects a null (M1, G12).
     if (params.mentions && Object.keys(params.mentions).length > 0) body["mentions"] = params.mentions;
+    if (params.replyMarkup !== undefined) {
+      validateKeyboard(params.replyMarkup);
+      body["reply_markup"] = toWireKeyboard(params.replyMarkup);
+    }
 
     const headers: Record<string, string> = {};
     if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
@@ -180,12 +205,15 @@ export class ChaskyBotClient {
       );
     }
     if (size <= 0) throw new ChaskyUsageError(`FILE_REQUIRED: ${params.document.fileName} is empty`);
+    if (params.replyMarkup !== undefined) validateKeyboard(params.replyMarkup);
 
     const fields: Record<string, string> = { chat_id: params.chatId };
     if (params.caption) fields["caption"] = params.caption;
     if (params.replyToMessageId !== undefined) fields["reply_to_message_id"] = params.replyToMessageId;
     // Only when there is something to send, as in sendMessage (G12).
     if (params.mentions && Object.keys(params.mentions).length > 0) fields["mentions"] = JSON.stringify(params.mentions);
+    // A text field holding the JSON object, as with mentions.
+    if (params.replyMarkup !== undefined) fields["reply_markup"] = JSON.stringify(toWireKeyboard(params.replyMarkup));
     const multipart = multipartBody(fields, params.document, size);
 
     const headers: Record<string, string> = {
@@ -254,6 +282,28 @@ export class ChaskyBotClient {
       { chat_id: params.chatId, message_id: params.messageId, reaction },
       { signal },
     );
+    return true;
+  }
+
+  /**
+   * Answers a tap on a callback button (G18). The person who tapped sees
+   * `text`, or only the end of the loading state without it.
+   *
+   * A tap is answered once: a second answer is 400
+   * CALLBACK_QUERY_ALREADY_ANSWERED, and an unknown or expired id (15 minutes)
+   * is 400 CALLBACK_QUERY_NOT_FOUND. Neither is worth retrying.
+   */
+  async answerCallbackQuery(params: AnswerCallbackQueryParams, signal?: AbortSignal): Promise<true> {
+    if (!params.callbackQueryId) throw new ChaskyUsageError("answerCallbackQuery requires a callbackQueryId");
+    const length = Array.from(params.text ?? "").length;
+    if (length > MAX_CALLBACK_ANSWER_CHARACTERS) {
+      throw new ChaskyUsageError(`TEXT_TOO_LONG: the answer is ${length} characters; the limit is ${MAX_CALLBACK_ANSWER_CHARACTERS}`);
+    }
+    const body: Record<string, unknown> = { callback_query_id: params.callbackQueryId };
+    if (params.text) body["text"] = params.text;
+    // Only when true: false is the server's default and a null is refused (M1).
+    if (params.showAlert) body["show_alert"] = true;
+    await this.call<true>("answerCallbackQuery", body, { signal });
     return true;
   }
 
@@ -424,6 +474,8 @@ function toBotMessage(raw: WireBotMessage): BotMessage {
   if (raw.attachments_truncated) message.attachmentsTruncated = true;
   const reply = raw.reply_to_message;
   if (reply) message.replyToMessage = { messageId: reply.message_id, from: toUser(reply.from), text: reply.text ?? "" };
+  const markup = fromWireKeyboard(raw.reply_markup);
+  if (markup) message.replyMarkup = markup;
   return message;
 }
 
@@ -462,6 +514,12 @@ function toUpdate(raw: WireUpdate): Update {
       oldState: toMemberState(member.old_state),
       newState: toMemberState(member.new_state),
     };
+  }
+  const callback = raw.callback_query;
+  if (callback) {
+    const query: CallbackQuery = { id: callback.id, from: toUser(callback.from), data: callback.data ?? "" };
+    if (callback.message) query.message = toBotMessage(callback.message);
+    update.callbackQuery = query;
   }
   return update;
 }

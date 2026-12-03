@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import json
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator, Callable, Mapping
 from urllib.parse import urlparse
@@ -11,6 +12,7 @@ import httpx
 
 from .errors import APIError, DownloadError, TransportError, UsageError
 from .files import MAX_DOCUMENT_BYTES, InputFile, mentions_field, multipart_body
+from .keyboard import validate_keyboard
 from .reactions import reaction_key
 from .redact import redact_exception
 from .types import (
@@ -20,10 +22,12 @@ from .types import (
     ChatAction,
     ChatHistoryPage,
     ChatID,
+    InlineKeyboardMarkup,
     MessageID,
     Update,
     UserID,
     WebhookInfo,
+    keyboard_to_wire,
     message_from_wire,
     update_from_wire,
     webhook_info_from_wire,
@@ -35,6 +39,8 @@ MAX_LIMIT = 100
 MAX_TIMEOUT_SECONDS = 30
 #: get_chat_history's page ceiling; the server's default page is 50.
 MAX_HISTORY_LIMIT = 100
+#: The server's ceiling for answer_callback_query's ``text``, in characters.
+MAX_CALLBACK_ANSWER_CHARACTERS = 200
 
 DEFAULT_BASE_URL = "https://apiserver.chasky.io/api/v1"
 
@@ -117,8 +123,14 @@ class Client:
         reply_to_message_id: MessageID | None = None,
         idempotency_key: str | None = None,
         mentions: Mapping[str, UserID] | None = None,
+        reply_markup: InlineKeyboardMarkup | None = None,
     ) -> BotMessage:
-        """``mentions`` maps a name as it appears in ``text`` to a user id."""
+        """``mentions`` maps a name as it appears in ``text`` to a user id.
+
+        ``reply_markup`` is the buttons under the message, built with
+        ``inline_keyboard``; refused before any request when the server would
+        refuse it (G18).
+        """
         if not text:
             raise UsageError("send_message requires a non-empty text")
         body: dict[str, Any] = {"chat_id": chat_id, "text": text}
@@ -127,6 +139,9 @@ class Client:
         # Only when there is something to send: the server rejects a null (G12).
         if mentions:
             body["mentions"] = dict(mentions)
+        if reply_markup is not None:
+            validate_keyboard(reply_markup)
+            body["reply_markup"] = keyboard_to_wire(reply_markup)
         headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None
         return message_from_wire(await self._call("sendMessage", body, headers))
 
@@ -139,6 +154,7 @@ class Client:
         reply_to_message_id: MessageID | None = None,
         idempotency_key: str | None = None,
         mentions: Mapping[str, UserID] | None = None,
+        reply_markup: InlineKeyboardMarkup | None = None,
     ) -> BotMessage:
         """Send a file, streamed as multipart with its length (G15).
 
@@ -147,6 +163,7 @@ class Client:
         see. Each call reads ``document`` once from its start, so a retry with
         the same ``idempotency_key`` sends the whole file again. ``caption`` is
         up to 1024 characters, and ``mentions`` name people as they appear in it.
+        ``reply_markup`` is as in ``send_message``.
         """
         if document.size > MAX_DOCUMENT_BYTES:
             raise UsageError(
@@ -155,6 +172,8 @@ class Client:
             )
         if document.size <= 0:
             raise UsageError(f"FILE_REQUIRED: {document.file_name} is empty")
+        if reply_markup is not None:
+            validate_keyboard(reply_markup)
         fields = {"chat_id": chat_id}
         if caption:
             fields["caption"] = caption
@@ -163,6 +182,11 @@ class Client:
         # Only when there is something to send, as in send_message (G12).
         if mentions:
             fields["mentions"] = mentions_field(mentions)
+        # A text field holding the JSON object, as with mentions.
+        if reply_markup is not None:
+            fields["reply_markup"] = json.dumps(
+                keyboard_to_wire(reply_markup), ensure_ascii=False, separators=(",", ":")
+            )
         content_type, length, body = multipart_body(fields, document)
         headers = {"Content-Type": content_type, "Content-Length": str(length)}
         if idempotency_key:
@@ -254,6 +278,33 @@ class Client:
             "setMessageReaction",
             {"chat_id": chat_id, "message_id": message_id, "reaction": key},
         )
+        return True
+
+    async def answer_callback_query(
+        self, *, callback_query_id: str, text: str | None = None, show_alert: bool = False
+    ) -> bool:
+        """Answer a tap on a callback button (G18).
+
+        The person who tapped sees ``text`` (up to 200 characters), or only the
+        end of the loading state without it; ``show_alert`` shows it as a
+        dialog instead of a brief notice. A tap is answered once: a second
+        answer is 400 CALLBACK_QUERY_ALREADY_ANSWERED, and an unknown or
+        expired id (15 minutes) is 400 CALLBACK_QUERY_NOT_FOUND.
+        """
+        if not callback_query_id:
+            raise UsageError("answer_callback_query requires a callback_query_id")
+        if text is not None and len(text) > MAX_CALLBACK_ANSWER_CHARACTERS:
+            raise UsageError(
+                f"TEXT_TOO_LONG: the answer is {len(text)} characters; "
+                f"the limit is {MAX_CALLBACK_ANSWER_CHARACTERS}"
+            )
+        body: dict[str, Any] = {"callback_query_id": callback_query_id}
+        if text:
+            body["text"] = text
+        # Only when true: false is the server's default and a null is refused (M1).
+        if show_alert:
+            body["show_alert"] = True
+        await self._call("answerCallbackQuery", body)
         return True
 
     async def get_webhook_info(self) -> WebhookInfo:

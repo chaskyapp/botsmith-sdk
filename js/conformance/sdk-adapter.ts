@@ -10,8 +10,9 @@ import { join } from "node:path";
 import { createBot, type Bot } from "../src/bot.js";
 import { fileFromPath } from "../src/files.js";
 import { ChaskyApiError } from "../src/errors.js";
+import { callbackButton, inlineKeyboard, urlButton } from "../src/keyboard.js";
 import { polling } from "../src/polling.js";
-import type { Attachment } from "../src/types.js";
+import type { Attachment, BotMessage, InlineKeyboardMarkup } from "../src/types.js";
 import type { BotFactory, BotUnderTest, BotUnderTestOptions, ReportedError } from "./adapter.js";
 import type { Json } from "./types.js";
 
@@ -24,6 +25,7 @@ class SdkBotUnderTest implements BotUnderTest {
   readonly warnings: string[] = [];
   readonly attachmentsSeen: Json[] = [];
   readonly historySeen: { updateId: number; messageIds: string[] }[] = [];
+  readonly callbacksSeen: Json[] = [];
   private readonly scratch: string | undefined;
 
   constructor(options: BotUnderTestOptions) {
@@ -77,7 +79,19 @@ class SdkBotUnderTest implements BotUnderTest {
       const mentions = spec.mentionBack
         ? Object.fromEntries((ctx.message.mentions ?? []).map((m) => [m.name, m.userId]))
         : undefined;
-      await ctx.reply(spec.replyText ?? ctx.message.text, mentions ? { mentions } : {});
+      // Built with the SDK's helpers, as an author would; a keyboard the
+      // server would refuse throws here, before any request (G18).
+      const replyMarkup = spec.replyKeyboard
+        ? inlineKeyboard(
+            ...spec.replyKeyboard.map((row) =>
+              row.map((b) => (b.url !== undefined ? urlButton(b.text, b.url) : callbackButton(b.text, b.callback_data ?? ""))),
+            ),
+          )
+        : undefined;
+      await ctx.reply(spec.replyText ?? ctx.message.text, {
+        ...(mentions ? { mentions } : {}),
+        ...(replyMarkup ? { replyMarkup } : {}),
+      });
     });
 
     if (spec.recordAttachments) {
@@ -97,6 +111,22 @@ class SdkBotUnderTest implements BotUnderTest {
           attachmentsTruncated: ctx.message.attachmentsTruncated ?? false,
           attachments,
         });
+      });
+    }
+
+    if (spec.recordCallbacks || spec.answerCallback) {
+      this.bot.on("callback_query", async (ctx) => {
+        const query = ctx.callbackQuery;
+        if (spec.recordCallbacks) {
+          this.callbacksSeen.push({
+            updateId: ctx.update.updateId,
+            id: query.id,
+            data: query.data,
+            from: { id: query.from.id, name: query.from.name, is_bot: query.from.isBot ?? false },
+            message: query.message ? wireCallbackMessage(query.message) : null,
+          });
+        }
+        if (spec.answerCallback) await ctx.answer(spec.answerCallback);
       });
     }
 
@@ -140,6 +170,28 @@ function wireAttachment(a: Attachment): Record<string, Json> {
   if (a.height !== undefined) wire["height"] = a.height;
   if (a.duration !== undefined) wire["duration"] = a.duration;
   return wire;
+}
+
+function wireCallbackMessage(m: BotMessage): Json {
+  return {
+    message_id: m.messageId,
+    chat_id: m.chat.id,
+    text: m.text,
+    reply_markup: m.replyMarkup ? wireKeyboard(m.replyMarkup) : null,
+  };
+}
+
+function wireKeyboard(markup: InlineKeyboardMarkup): Json {
+  return {
+    inline_keyboard: markup.inlineKeyboard.map((row) =>
+      row.map((b) => {
+        const wire: Record<string, Json> = { text: b.text };
+        if (b.callbackData !== undefined) wire["callback_data"] = b.callbackData;
+        if (b.url !== undefined) wire["url"] = b.url;
+        return wire;
+      }),
+    ),
+  };
 }
 
 async function countBytes(stream: ReadableStream<Uint8Array>): Promise<number> {

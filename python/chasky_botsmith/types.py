@@ -125,6 +125,30 @@ class Attachment:
 
 
 @dataclass(frozen=True, slots=True)
+class InlineKeyboardButton:
+    """One button of an inline keyboard (G18).
+
+    It carries exactly one of ``callback_data`` (a tap reaches the bot as a
+    ``CallbackQuery``) or ``url`` (an https link the client opens; the bot is
+    not told). Build it with ``callback_button`` or ``url_button``.
+    """
+
+    #: 1 to 64 characters after trimming spaces.
+    text: str
+    #: 1 to 64 BYTES, not characters. Empty means the button has none.
+    callback_data: str = ""
+    #: Absolute https, with a host and no user or password, up to 2048 bytes.
+    url: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class InlineKeyboardMarkup:
+    """Rows of buttons, top to bottom: 1 to 10 rows, 1 to 8 a row, 50 in all."""
+
+    inline_keyboard: tuple[tuple[InlineKeyboardButton, ...], ...]
+
+
+@dataclass(frozen=True, slots=True)
 class BotMessage:
     message_id: MessageID
     from_user: User
@@ -144,6 +168,23 @@ class BotMessage:
     attachments: tuple[Attachment, ...] = ()
     #: True when the message had more than the 10 attachments delivered.
     attachments_truncated: bool = False
+    #: The keyboard the message carries. Only on the bot's own messages: a sent
+    #: message, its history, and the message of a callback query (G18).
+    reply_markup: InlineKeyboardMarkup | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CallbackQuery:
+    """A person tapped a callback button of one of the bot's messages (G18)."""
+
+    #: Answer it with ``answer_callback_query``, once, within 15 minutes.
+    id: str
+    #: Who tapped.
+    from_user: User
+    #: The tapped button's ``callback_data``, exactly as the bot set it.
+    data: str
+    #: The message tapped, with the keyboard it had when tapped.
+    message: BotMessage | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,6 +225,7 @@ class Update:
     update_id: UpdateID
     message: BotMessage | None = None
     my_chat_member: ChatMemberUpdated | None = None
+    callback_query: CallbackQuery | None = None
     #: The update exactly as received, so a kind this version has no field for
     #: is still readable (G10).
     raw: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
@@ -245,6 +287,43 @@ def _attachment(raw: dict[str, Any]) -> Attachment:
     )
 
 
+def keyboard_to_wire(markup: InlineKeyboardMarkup) -> dict[str, Any]:
+    """Telegram's names, and only the field each button uses (G18, M1)."""
+    rows = []
+    for row in markup.inline_keyboard:
+        buttons = []
+        for button in row:
+            wire: dict[str, Any] = {"text": button.text}
+            if button.callback_data:
+                wire["callback_data"] = button.callback_data
+            if button.url:
+                wire["url"] = button.url
+            buttons.append(wire)
+        rows.append(buttons)
+    return {"inline_keyboard": rows}
+
+
+def keyboard_from_wire(raw: Any) -> InlineKeyboardMarkup | None:
+    """A missing or empty keyboard is no keyboard."""
+    rows = raw.get("inline_keyboard") if isinstance(raw, dict) else None
+    if not isinstance(rows, list) or not rows:
+        return None
+    return InlineKeyboardMarkup(
+        inline_keyboard=tuple(
+            tuple(
+                InlineKeyboardButton(
+                    text=b.get("text") or "",
+                    callback_data=b.get("callback_data") or "",
+                    url=b.get("url") or "",
+                )
+                for b in (row if isinstance(row, list) else [])
+                if isinstance(b, dict)
+            )
+            for row in rows
+        )
+    )
+
+
 def message_from_wire(raw: dict[str, Any]) -> BotMessage:
     reply = raw.get("reply_to_message")
     return BotMessage(
@@ -270,12 +349,14 @@ def message_from_wire(raw: dict[str, Any]) -> BotMessage:
             if reply
             else None
         ),
+        reply_markup=keyboard_from_wire(raw.get("reply_markup")),
     )
 
 
 def update_from_wire(raw: dict[str, Any]) -> Update:
     message = raw.get("message")
     member = raw.get("my_chat_member")
+    callback = raw.get("callback_query")
     return Update(
         update_id=raw["update_id"],
         message=message_from_wire(message) if message else None,
@@ -288,6 +369,16 @@ def update_from_wire(raw: dict[str, Any]) -> Update:
                 new_state=_state(member.get("new_state")),
             )
             if member
+            else None
+        ),
+        callback_query=(
+            CallbackQuery(
+                id=callback.get("id", ""),
+                from_user=_user(callback.get("from")),
+                data=callback.get("data") or "",
+                message=message_from_wire(callback["message"]) if callback.get("message") else None,
+            )
+            if callback
             else None
         ),
         raw=raw,

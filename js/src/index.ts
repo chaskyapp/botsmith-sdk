@@ -1,6 +1,8 @@
 export {
   createBot,
   type Bot,
+  type CallbackContext,
+  type CallbackHandler,
   type Context,
   type CreateBotOptions,
   type DocumentReplyOptions,
@@ -14,6 +16,8 @@ export {
   MAX_HISTORY_LIMIT,
   MAX_LIMIT,
   MAX_TIMEOUT_SECONDS,
+  MAX_CALLBACK_ANSWER_CHARACTERS,
+  type AnswerCallbackQueryParams,
   type ChaskyBotClientOptions,
   type GetChatHistoryParams,
   type GetUpdatesParams,
@@ -23,6 +27,18 @@ export {
 } from "./client.js";
 export { MAX_DOCUMENT_BYTES, fileFromBytes, fileFromPath, type InputFile } from "./files.js";
 export { ChaskyApiError, ChaskyDownloadError, ChaskyTransportError, ChaskyUsageError, ErrorDescription, type ErrorClass } from "./errors.js";
+export {
+  MAX_BUTTON_TEXT_CHARACTERS,
+  MAX_BUTTON_URL_BYTES,
+  MAX_CALLBACK_DATA_BYTES,
+  MAX_KEYBOARD_BUTTONS,
+  MAX_KEYBOARD_BUTTONS_PER_ROW,
+  MAX_KEYBOARD_ROWS,
+  callbackButton,
+  inlineKeyboard,
+  urlButton,
+  validateKeyboard,
+} from "./keyboard.js";
 export { MAX_REACTION_CODE_POINTS, reactionKey } from "./reactions.js";
 export { polling, type PollingOptions, type Transport } from "./polling.js";
 export type {
@@ -30,12 +46,15 @@ export type {
   BotIdentity,
   BotMessage,
   BotUser,
+  CallbackQuery,
   Chat,
   ChatAction,
   ChatHistoryPage,
   ChatMemberState,
   ChatMemberUpdated,
   ChatID,
+  InlineKeyboardButton,
+  InlineKeyboardMarkup,
   Mention,
   MessageID,
   ReplyTo,

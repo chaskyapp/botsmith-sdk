@@ -438,6 +438,13 @@ function checkAssertions(testCase: ConformanceCase, bot: BotUnderTest, lifecycle
     const actual = canonical(bot.historySeen ?? []);
     if (expected !== actual) failures.push(failure("assert.historySeen", `expected ${expected}, got ${actual}`));
   }
+
+  if (want.callbacksSeen !== undefined) {
+    // Exact: a dropped or renamed field of the tap is the defect (G18).
+    const expected = canonical(want.callbacksSeen);
+    const actual = canonical(bot.callbacksSeen ?? []);
+    if (expected !== actual) failures.push(failure("assert.callbacksSeen", `expected ${expected}, got ${actual}`));
+  }
   return failures;
 }
 

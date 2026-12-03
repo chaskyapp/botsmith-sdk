@@ -72,6 +72,22 @@ type HandlerSpec struct {
 	// React: react to the message with this string, through the SDK's
 	// reaction method (G17). A pointer: the empty string is a valid reaction.
 	React *string `json:"react"`
+	// ReplyKeyboard: the text reply carries this keyboard, given in wire
+	// names and built with the SDK's helpers (G18).
+	ReplyKeyboard [][]struct {
+		Text         string  `json:"text"`
+		CallbackData string  `json:"callback_data"`
+		URL          *string `json:"url"`
+	} `json:"replyKeyboard"`
+	// RecordCallbacks registers a callback handler that records what it
+	// received (G18).
+	RecordCallbacks bool `json:"recordCallbacks"`
+	// AnswerCallback registers a callback handler that answers every tap once
+	// with this (G18).
+	AnswerCallback *struct {
+		Text      string `json:"text"`
+		ShowAlert bool   `json:"showAlert"`
+	} `json:"answerCallback"`
 }
 
 type Assertions struct {
@@ -111,6 +127,9 @@ type Assertions struct {
 	AttachmentsSeen json.RawMessage `json:"attachmentsSeen"`
 	// HistorySeen: every history read, in order, compared exactly (G16).
 	HistorySeen json.RawMessage `json:"historySeen"`
+	// CallbacksSeen: every run of the callback handler, in order, compared
+	// exactly (G18).
+	CallbacksSeen json.RawMessage `json:"callbacksSeen"`
 }
 
 type ManagementCall struct {

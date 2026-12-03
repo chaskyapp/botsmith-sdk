@@ -42,6 +42,13 @@ type HistoryRecorder interface {
 	HistorySeen() []any
 }
 
+// CallbackRecorder is implemented by a bot whose callback handler records
+// what it received, translated back into wire names (SCHEMA.md,
+// callbacksSeen).
+type CallbackRecorder interface {
+	CallbacksSeen() []any
+}
+
 type BotOptions struct {
 	BaseURL        string
 	Token          string
