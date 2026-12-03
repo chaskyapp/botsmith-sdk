@@ -9,7 +9,21 @@ import tempfile
 
 from typing import Any
 
-from chasky_botsmith import APIError, Attachment, Bot, Event, InputFile, Polling, Update
+from chasky_botsmith import (
+    APIError,
+    Attachment,
+    Bot,
+    BotMessage,
+    CallbackEvent,
+    Event,
+    InlineKeyboardMarkup,
+    InputFile,
+    Polling,
+    Update,
+    callback_button,
+    inline_keyboard,
+    url_button,
+)
 
 from .runner import BotOptions, BotUnderTest, ReportedError
 
@@ -22,6 +36,7 @@ class SDKBot:
         self.warnings: list[str] = []
         self.attachments_seen: list[dict[str, Any]] = []
         self.history_seen: list[dict[str, Any]] = []
+        self.callbacks_seen: list[dict[str, Any]] = []
         self._task: asyncio.Task[None] | None = None
 
         spec = options.handler
@@ -79,7 +94,51 @@ class SDKBot:
                 if spec.get("mentionBack")
                 else None
             )
-            await event.reply(spec.get("replyText") or event.message.text, mentions=mentions)
+            # Built with the SDK's helpers, as an author would; a keyboard the
+            # server would refuse raises here, before any request (G18).
+            reply_markup = (
+                inline_keyboard(
+                    *(
+                        [
+                            url_button(b["text"], b["url"])
+                            if "url" in b
+                            else callback_button(b["text"], b.get("callback_data", ""))
+                            for b in row
+                        ]
+                        for row in spec["replyKeyboard"]
+                    )
+                )
+                if spec.get("replyKeyboard")
+                else None
+            )
+            await event.reply(
+                spec.get("replyText") or event.message.text,
+                mentions=mentions,
+                reply_markup=reply_markup,
+            )
+
+        if spec.get("recordCallbacks") or spec.get("answerCallback"):
+
+            @self._bot.on_callback_query
+            async def tapped(event: CallbackEvent) -> None:
+                query = event.callback_query
+                if spec.get("recordCallbacks"):
+                    self.callbacks_seen.append(
+                        {
+                            "updateId": event.update.update_id,
+                            "id": query.id,
+                            "data": query.data,
+                            "from": {
+                                "id": query.from_user.id,
+                                "name": query.from_user.name,
+                                "is_bot": query.from_user.is_bot is True,
+                            },
+                            "message": _wire_callback_message(query.message) if query.message else None,
+                        }
+                    )
+                answer = spec.get("answerCallback")
+                if answer:
+                    await event.answer(answer.get("text"), show_alert=answer.get("showAlert", False))
 
         if spec.get("recordAttachments"):
 
@@ -150,6 +209,30 @@ class SDKBot:
     def _record(self, error: BaseException) -> None:
         code = error.code if isinstance(error, APIError) else None
         self.errors.append(ReportedError(message=str(error), code=code))
+
+
+def _wire_callback_message(message: BotMessage) -> dict[str, Any]:
+    return {
+        "message_id": message.message_id,
+        "chat_id": message.chat.id,
+        "text": message.text,
+        "reply_markup": _wire_keyboard(message.reply_markup) if message.reply_markup else None,
+    }
+
+
+def _wire_keyboard(markup: InlineKeyboardMarkup) -> dict[str, Any]:
+    rows = []
+    for row in markup.inline_keyboard:
+        buttons = []
+        for button in row:
+            wire: dict[str, Any] = {"text": button.text}
+            if button.callback_data:
+                wire["callback_data"] = button.callback_data
+            if button.url:
+                wire["url"] = button.url
+            buttons.append(wire)
+        rows.append(buttons)
+    return {"inline_keyboard": rows}
 
 
 def _wire_attachment(a: Attachment) -> dict[str, Any]:

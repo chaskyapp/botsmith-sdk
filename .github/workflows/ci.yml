@@ -119,7 +119,7 @@ jobs:
         run: pip install -e python -e python/admin build twine
       - name: Conformance
         working-directory: python
-        run: python -m unittest conformance.test_conformance -v
+        run: python -m unittest conformance.test_conformance conformance.test_keyboard -v
       - name: Build and check both distributions
         if: always()
         run: |

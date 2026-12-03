@@ -14,7 +14,16 @@ from .client import Client
 from .files import InputFile
 from .errors import UsageError, classify, retry_delay
 from .polling import Polling, Transport, TransportDeps, _backoff
-from .types import BotMessage, ChatHistoryPage, ChatID, MessageID, Update, UserID
+from .types import (
+    BotMessage,
+    CallbackQuery,
+    ChatHistoryPage,
+    ChatID,
+    InlineKeyboardMarkup,
+    MessageID,
+    Update,
+    UserID,
+)
 
 
 @dataclass(slots=True)
@@ -34,8 +43,13 @@ class Event:
         *,
         reply_to_message_id: MessageID | None = None,
         mentions: Mapping[str, UserID] | None = None,
+        reply_markup: InlineKeyboardMarkup | None = None,
     ) -> BotMessage:
-        """Send to this update's chat with a managed Idempotency-Key."""
+        """Send to this update's chat with a managed Idempotency-Key.
+
+        ``reply_markup`` is the buttons under the reply, built with
+        ``inline_keyboard`` (G18).
+        """
         return await _send_with_retry(
             self.client,
             # G9: the chat id goes back exactly as it arrived. Never parsed,
@@ -45,6 +59,7 @@ class Event:
             text=text,
             reply_to_message_id=reply_to_message_id,
             mentions=mentions,
+            reply_markup=reply_markup,
             attempts=self._attempts,
             on_error=self._on_error,
         )
@@ -56,6 +71,7 @@ class Event:
         caption: str | None = None,
         reply_to_message_id: MessageID | None = None,
         mentions: Mapping[str, UserID] | None = None,
+        reply_markup: InlineKeyboardMarkup | None = None,
     ) -> BotMessage:
         """Send a file to this update's chat with a managed Idempotency-Key.
 
@@ -70,6 +86,7 @@ class Event:
                 caption=caption,
                 reply_to_message_id=reply_to_message_id,
                 mentions=mentions,
+                reply_markup=reply_markup,
                 idempotency_key=key,
             )
 
@@ -109,6 +126,36 @@ class Event:
 
 Handler = Callable[[Event], Awaitable[None]]
 
+
+@dataclass(slots=True)
+class CallbackEvent:
+    """A tap on one of the bot's callback buttons (G18)."""
+
+    update: Update
+    callback_query: CallbackQuery
+    client: Client
+    _attempts: int = field(repr=False, default=4)
+    _on_error: Callable[[BaseException], None] = field(repr=False, default=lambda _e: None)
+
+    async def answer(self, text: str | None = None, *, show_alert: bool = False) -> None:
+        """``answer_callback_query`` for this tap.
+
+        Call it once: a second answer is 400 CALLBACK_QUERY_ALREADY_ANSWERED,
+        raised and never retried. A transient failure (a 429, a 5xx, the
+        network) is retried. The runtime never answers on its own: a tap left
+        unanswered ends its loading state after 15 seconds.
+        """
+
+        async def call() -> bool:
+            return await self.client.answer_callback_query(
+                callback_query_id=self.callback_query.id, text=text, show_alert=show_alert
+            )
+
+        await _with_retry(call, attempts=self._attempts, on_error=self._on_error)
+
+
+CallbackHandler = Callable[[CallbackEvent], Awaitable[None]]
+
 #: Sees every update, including ones with no message (G10).
 UpdateHandler = Callable[[Update], Awaitable[None]]
 
@@ -137,6 +184,7 @@ class Bot:
         self._commands: dict[str, Handler] = {}
         self._handlers: list[Handler] = []
         self._attachment_handlers: list[Handler] = []
+        self._callback_handlers: list[CallbackHandler] = []
         self._update_handlers: list[UpdateHandler] = []
         self._error_listeners: list[Callable[[BaseException], None]] = []
         self._running = False
@@ -164,6 +212,15 @@ class Bot:
         empty ``text``, and what was written is ``caption``.
         """
         self._attachment_handlers.append(handler)
+        return handler
+
+    def on_callback_query(self, handler: CallbackHandler) -> CallbackHandler:
+        """Register a handler for a tap on a callback button (G18).
+
+        The update carries no message, so the command and text handlers never
+        see it.
+        """
+        self._callback_handlers.append(handler)
         return handler
 
     def on_update(self, handler: UpdateHandler) -> UpdateHandler:
@@ -218,6 +275,17 @@ class Bot:
     async def _dispatch(self, update: Update) -> None:
         for update_handler in self._update_handlers:
             await update_handler(update)
+        if update.callback_query is not None:
+            callback_event = CallbackEvent(
+                update=update,
+                callback_query=update.callback_query,
+                client=self.client,
+                _attempts=self._attempts,
+                _on_error=self._emit_error,
+            )
+            for callback_handler in self._callback_handlers:
+                await callback_handler(callback_event)
+            return
         if update.message is None:
             return
         event = Event(
@@ -262,6 +330,7 @@ async def _send_with_retry(
     text: str,
     reply_to_message_id: MessageID | None,
     mentions: Mapping[str, UserID] | None,
+    reply_markup: InlineKeyboardMarkup | None,
     attempts: int,
     on_error: Callable[[BaseException], None],
 ) -> BotMessage:
@@ -279,6 +348,7 @@ async def _send_with_retry(
             text=text,
             reply_to_message_id=reply_to_message_id,
             mentions=mentions,
+            reply_markup=reply_markup,
             idempotency_key=key,
         )
 

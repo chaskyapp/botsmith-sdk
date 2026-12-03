@@ -139,6 +139,7 @@ async def run_case(
         failures.extend(_check_assertions(case, bot, second_start_rejected, stop_duration))
         failures.extend(_check_attachments_seen(case, bot, base_url))
         failures.extend(_check_history_seen(case, bot))
+        failures.extend(_check_callbacks_seen(case, bot))
     return failures
 
 
@@ -164,6 +165,18 @@ def _check_history_seen(case: dict[str, Any], bot: BotUnderTest) -> list[Failure
     if expected == actual:
         return []
     return [Failure("assert.historySeen", f"expected {expected}, got {actual}")]
+
+
+def _check_callbacks_seen(case: dict[str, Any], bot: BotUnderTest) -> list[Failure]:
+    """Exact, in order: a dropped or renamed field of the tap is the defect (G18)."""
+    want = case.get("assert", {}).get("callbacksSeen")
+    if want is None:
+        return []
+    expected = _canonical(want)
+    actual = _canonical(getattr(bot, "callbacks_seen", []))
+    if expected == actual:
+        return []
+    return [Failure("assert.callbacksSeen", f"expected {expected}, got {actual}")]
 
 
 def _canonical(value: Any) -> str:

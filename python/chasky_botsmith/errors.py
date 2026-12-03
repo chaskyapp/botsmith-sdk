@@ -70,6 +70,12 @@ MESSAGE_NOT_FOUND = "MESSAGE_NOT_FOUND"
 #: key. The SDK converts emoji itself and refuses a malformed key before
 #: sending, with a ``UsageError`` that starts with this code (G17).
 INVALID_CODE_POINT = "INVALID_CODE_POINT"
+#: 400 from answer_callback_query: unknown, another bot's, or older than 15
+#: minutes.
+CALLBACK_QUERY_NOT_FOUND = "CALLBACK_QUERY_NOT_FOUND"
+#: 400 from answer_callback_query: the tap was already answered. Never retried
+#: (G18).
+CALLBACK_QUERY_ALREADY_ANSWERED = "CALLBACK_QUERY_ALREADY_ANSWERED"
 
 ErrorClass = Literal["terminal", "business", "transient"]
 ErrorSource = Literal["poll", "call"]
