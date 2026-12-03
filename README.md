@@ -94,7 +94,7 @@ case is not a tested runner.
 - **[docs/01-organization.md](docs/01-organization.md)** — how that contract
   survives three implementations without drifting: layout, what is invariant and
   what is idiomatic, conformance suite, versioning, work order.
-- **[conformance/](conformance/)** — 37 shared cases that turn the guarantees
+- **[conformance/](conformance/)** — 46 shared cases that turn the guarantees
   into failing tests. They get written **before** any SDK, and every guarantee in
   the contract has at least one.
 
@@ -123,7 +123,8 @@ mappings agreeing against the real server is what the conformance suite alone
 could not establish.
 
 For bots in group chats — read modes, mentions, `my_chat_member` and rate
-limits — see [Groups](#groups) below.
+limits — see [Groups](#groups) below; for buttons under a message, see
+[Inline keyboards](#inline-keyboards).
 
 ## The three things that matter most
 
@@ -324,6 +325,70 @@ characters.
 | 400 | `INVALID_CODE_POINT` | The reaction is not a canonical key (the SDK refuses it first) |
 | 403 | `BOT_NOT_A_MEMBER` | A group where the bot is not an active member |
 | 404 | `MESSAGE_NOT_FOUND` | The message or the history cursor does not exist, was deleted, is from another chat, or predates the bot in a `since_join` group |
+
+## Inline keyboards
+
+**Sending buttons.** A keyboard is rows of buttons, top to bottom, under one of
+the bot's messages. A **callback button** carries `data` back to the bot when
+tapped; a **url button** opens an `https` link and the bot is not told. Pass
+the keyboard to `sendMessage` or `sendDocument`, or to the reply shortcuts. It
+travels in Telegram's names, `reply_markup: {"inline_keyboard": [[...]]}` with
+`callback_data` or `url`, and in `sendDocument` as a text field holding that
+JSON (G18).
+
+The server's limits: 1 to 10 rows, 1 to 8 buttons a row, 50 in all; a button's
+text has 1 to 64 characters after trimming spaces; each button has exactly one
+of `data` and `url`; `data` is at most 64 **bytes**; a url is absolute `https`
+with a host and no credentials, up to 2048 bytes. A keyboard outside them is
+refused **by the SDK**, before any request, with a usage error naming the code
+the server would answer. TypeScript and Python check it when it is built, and
+again when sent; Go when it is sent.
+
+**Answering a tap.** A tap arrives as an update with `callback_query` and no
+`message`. It reaches the **callback handler** with its `data`, who tapped, and
+the message tapped, keyboard included; the text and command handlers never see
+it. The runtime never answers on its own: answer it **once**, with nothing, a
+brief notice (`text`, up to 200 characters), or the same text as an alert the
+person must dismiss. An unanswered tap keeps its loading state for 15 seconds.
+A second answer is `400 CALLBACK_QUERY_ALREADY_ANSWERED`: reported, never
+retried. A transient failure of the answer is retried like any other.
+
+**Editing the message.** `editMessageText` changes the text of one of the bot's
+messages, and its keyboard with it; `editMessageReplyMarkup` changes only the
+buttons, leaves the text alone and does not mark the message as edited. In
+both, as in Telegram, an edit **without** `reply_markup` removes the keyboard:
+the SDK leaves the field out, never sends it as `null` or empty. The text and
+the keyboard are checked like in `sendMessage`. An edit that changes nothing is
+`400 MESSAGE_NOT_CHANGED`, and a text edit of a message with attachments is
+`400 MESSAGE_CANT_BE_EDITED`: reported, never retried. Since a transient
+failure is retried, a `MESSAGE_NOT_CHANGED` right after one can mean the first
+attempt landed.
+
+**Write the text so it stands without the buttons.** A server that predates
+this phase ignores `reply_markup` and posts the message with no keyboard. A
+message that says "tap below" and shows nothing below is a dead end.
+
+| | TypeScript | Go | Python |
+|---|---|---|---|
+| Build a keyboard | `inlineKeyboard([callbackButton("Yes", "vote:yes"), urlButton("Results", url)])` | `chaskybot.InlineKeyboard(chaskybot.Row(chaskybot.CallbackButton("Yes", "vote:yes"), chaskybot.URLButton("Results", url)))` | `inline_keyboard([callback_button("Yes", "vote:yes"), url_button("Results", url)])` |
+| Reply with it | `ctx.reply(text, { replyMarkup })` | `e.ReplyWith(ctx, text, chaskybot.ReplyOptions{ReplyMarkup: kb})` | `await event.reply(text, reply_markup=kb)` |
+| Callback handler | `bot.on("callback_query", fn)` | `bot.HandleCallbackQuery(fn)` | `@bot.on_callback_query` |
+| The tap's data | `ctx.callbackQuery.data` | `e.Query.Data` | `event.callback_query.data` |
+| Answer it | `ctx.answer({ text, showAlert: true })` | `e.Answer(ctx, chaskybot.AnswerOptions{Text: t, ShowAlert: true})` | `await event.answer(text, show_alert=True)` |
+| Edit the text | `ctx.editText(text, { replyMarkup })` | `e.EditText(ctx, text, kb)` | `await event.edit_text(text, reply_markup=kb)` |
+| Edit only the buttons | `ctx.editReplyMarkup(kb)` | `e.EditReplyMarkup(ctx, kb)` | `await event.edit_reply_markup(kb)` |
+| Remove the keyboard | `ctx.editReplyMarkup()` | `e.EditReplyMarkup(ctx, nil)` | `await event.edit_reply_markup()` |
+| Raw calls | `client.answerCallbackQuery`, `client.editMessageText`, `client.editMessageReplyMarkup` | `client.AnswerCallbackQuery`, `client.EditMessageText`, `client.EditMessageReplyMarkup` | `client.answer_callback_query`, `client.edit_message_text`, `client.edit_message_reply_markup` |
+
+| Code | Description | When |
+|---|---|---|
+| 400 | `REPLY_MARKUP_INVALID` | The keyboard's shape is outside the limits (the SDK refuses it first) |
+| 400 | `CALLBACK_DATA_TOO_LONG` | A button's data is over 64 bytes (the SDK refuses it first) |
+| 400 | `BUTTON_URL_INVALID` | A button's url is not absolute `https` with a host (the SDK refuses it first) |
+| 400 | `CALLBACK_QUERY_ALREADY_ANSWERED` | The tap was already answered |
+| 400 | `CALLBACK_QUERY_NOT_FOUND` | The tap is unknown, another bot's, or older than 15 minutes |
+| 400 | `MESSAGE_NOT_CHANGED` | The edit leaves the text and the keyboard as they were |
+| 400 | `MESSAGE_CANT_BE_EDITED` | A text edit of a message with attachments |
 
 ## Decisions
 
