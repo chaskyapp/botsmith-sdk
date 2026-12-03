@@ -301,6 +301,79 @@ func (c *Client) SetMessageReaction(ctx context.Context, chatID ChatID, messageI
 	return c.call(ctx, "setMessageReaction", body, nil, &ok)
 }
 
+// Codes the edits answer with. Neither is worth retrying (G18).
+const (
+	// DescMessageNotChanged: the text and the keyboard are the ones the
+	// message already has, or there is no keyboard to remove.
+	DescMessageNotChanged = "MESSAGE_NOT_CHANGED"
+	// DescMessageCantBeEdited: EditMessageText on a message with attachments.
+	DescMessageCantBeEdited = "MESSAGE_CANT_BE_EDITED"
+)
+
+// EditMessageTextParams changes the text of one of the bot's messages.
+type EditMessageTextParams struct {
+	ChatID    ChatID
+	MessageID MessageID
+	// Text is the new text, with the rules of SendMessage. The message's
+	// mentions do not change.
+	Text string
+	// ReplyMarkup is the keyboard the message keeps. Nil **removes** the
+	// keyboard, as in Telegram: an edit that should keep the buttons has to
+	// send them again.
+	ReplyMarkup *InlineKeyboardMarkup
+}
+
+// EditMessageText changes the text of one of the bot's messages, and its
+// keyboard with it (G18). A nil ReplyMarkup removes the keyboard: the field is
+// left out, never sent as a null or an empty keyboard. The message is marked
+// as edited for every member.
+//
+// 400 MESSAGE_NOT_CHANGED when the text and the keyboard are the ones it
+// already has, and 400 MESSAGE_CANT_BE_EDITED for a message with attachments.
+func (c *Client) EditMessageText(ctx context.Context, p EditMessageTextParams) (*Message, error) {
+	if p.Text == "" {
+		return nil, &UsageError{Message: "editMessageText requires a non-empty text"}
+	}
+	body := map[string]any{"chat_id": p.ChatID, "message_id": p.MessageID, "text": p.Text}
+	return c.edit(ctx, "editMessageText", body, p.ReplyMarkup)
+}
+
+// EditMessageReplyMarkupParams changes only the keyboard of one of the bot's
+// messages.
+type EditMessageReplyMarkupParams struct {
+	ChatID    ChatID
+	MessageID MessageID
+	// ReplyMarkup is the new keyboard. Nil removes the keyboard.
+	ReplyMarkup *InlineKeyboardMarkup
+}
+
+// EditMessageReplyMarkup changes only the keyboard of one of the bot's
+// messages (G18), with or without attachments; the text stays and the message
+// is not marked as edited. A nil ReplyMarkup removes the keyboard.
+//
+// 400 MESSAGE_NOT_CHANGED when the keyboard is the one it already has, or
+// there is none to remove.
+func (c *Client) EditMessageReplyMarkup(ctx context.Context, p EditMessageReplyMarkupParams) (*Message, error) {
+	body := map[string]any{"chat_id": p.ChatID, "message_id": p.MessageID}
+	return c.edit(ctx, "editMessageReplyMarkup", body, p.ReplyMarkup)
+}
+
+// edit validates the keyboard before any request and sends it only when there
+// is one: its absence is what removes the keyboard.
+func (c *Client) edit(ctx context.Context, method string, body map[string]any, markup *InlineKeyboardMarkup) (*Message, error) {
+	if markup != nil {
+		if err := markup.Validate(); err != nil {
+			return nil, err
+		}
+		body["reply_markup"] = markup.toWire()
+	}
+	var raw wireMessage
+	if err := c.call(ctx, method, body, nil, &raw); err != nil {
+		return nil, err
+	}
+	return raw.toMessage(), nil
+}
+
 // MaxCallbackAnswerRunes is the server's ceiling for AnswerCallbackQuery's
 // Text, in characters.
 const MaxCallbackAnswerRunes = 200

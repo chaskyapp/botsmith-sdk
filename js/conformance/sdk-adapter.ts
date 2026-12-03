@@ -81,13 +81,7 @@ class SdkBotUnderTest implements BotUnderTest {
         : undefined;
       // Built with the SDK's helpers, as an author would; a keyboard the
       // server would refuse throws here, before any request (G18).
-      const replyMarkup = spec.replyKeyboard
-        ? inlineKeyboard(
-            ...spec.replyKeyboard.map((row) =>
-              row.map((b) => (b.url !== undefined ? urlButton(b.text, b.url) : callbackButton(b.text, b.callback_data ?? ""))),
-            ),
-          )
-        : undefined;
+      const replyMarkup = spec.replyKeyboard ? buildKeyboard(spec.replyKeyboard) : undefined;
       await ctx.reply(spec.replyText ?? ctx.message.text, {
         ...(mentions ? { mentions } : {}),
         ...(replyMarkup ? { replyMarkup } : {}),
@@ -114,7 +108,7 @@ class SdkBotUnderTest implements BotUnderTest {
       });
     }
 
-    if (spec.recordCallbacks || spec.answerCallback) {
+    if (spec.recordCallbacks || spec.answerCallback || spec.editCallback) {
       this.bot.on("callback_query", async (ctx) => {
         const query = ctx.callbackQuery;
         if (spec.recordCallbacks) {
@@ -127,6 +121,12 @@ class SdkBotUnderTest implements BotUnderTest {
           });
         }
         if (spec.answerCallback) await ctx.answer(spec.answerCallback);
+        const edit = spec.editCallback;
+        if (edit) {
+          const replyMarkup = edit.keyboard ? buildKeyboard(edit.keyboard) : undefined;
+          if (edit.text !== undefined) await ctx.editText(edit.text, replyMarkup ? { replyMarkup } : {});
+          else await ctx.editReplyMarkup(replyMarkup);
+        }
       });
     }
 
@@ -170,6 +170,13 @@ function wireAttachment(a: Attachment): Record<string, Json> {
   if (a.height !== undefined) wire["height"] = a.height;
   if (a.duration !== undefined) wire["duration"] = a.duration;
   return wire;
+}
+
+/** Built with the SDK's helpers, as an author would (G18). */
+function buildKeyboard(rows: { text: string; callback_data?: string; url?: string }[][]): InlineKeyboardMarkup {
+  return inlineKeyboard(
+    ...rows.map((row) => row.map((b) => (b.url !== undefined ? urlButton(b.text, b.url) : callbackButton(b.text, b.callback_data ?? "")))),
+  );
 }
 
 function wireCallbackMessage(m: BotMessage): Json {

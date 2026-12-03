@@ -153,6 +153,44 @@ class CallbackEvent:
 
         await _with_retry(call, attempts=self._attempts, on_error=self._on_error)
 
+    async def edit_text(self, text: str, *, reply_markup: InlineKeyboardMarkup | None = None) -> BotMessage:
+        """``edit_message_text`` on the tapped message.
+
+        Without ``reply_markup`` the keyboard is removed, as in Telegram. A
+        transient failure is retried; 400 MESSAGE_NOT_CHANGED is raised and
+        never retried. Raises ``UsageError`` when the tap carried no message.
+        """
+        message = self._tapped_message("edit_text")
+
+        async def call() -> BotMessage:
+            return await self.client.edit_message_text(
+                chat_id=message.chat.id, message_id=message.message_id, text=text, reply_markup=reply_markup
+            )
+
+        return await _with_retry(call, attempts=self._attempts, on_error=self._on_error)
+
+    async def edit_reply_markup(self, reply_markup: InlineKeyboardMarkup | None = None) -> BotMessage:
+        """``edit_message_reply_markup`` on the tapped message: only the buttons change.
+
+        Without a keyboard, it removes the one the message has. Retried and
+        raised like ``edit_text``.
+        """
+        message = self._tapped_message("edit_reply_markup")
+
+        async def call() -> BotMessage:
+            return await self.client.edit_message_reply_markup(
+                chat_id=message.chat.id, message_id=message.message_id, reply_markup=reply_markup
+            )
+
+        return await _with_retry(call, attempts=self._attempts, on_error=self._on_error)
+
+    def _tapped_message(self, shortcut: str) -> BotMessage:
+        if self.callback_query.message is None:
+            raise UsageError(
+                f"{shortcut}: the tap carried no message to edit; use the client with its chat and message ids"
+            )
+        return self.callback_query.message
+
 
 CallbackHandler = Callable[[CallbackEvent], Awaitable[None]]
 

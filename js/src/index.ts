@@ -18,6 +18,8 @@ export {
   MAX_TIMEOUT_SECONDS,
   MAX_CALLBACK_ANSWER_CHARACTERS,
   type AnswerCallbackQueryParams,
+  type EditMessageReplyMarkupParams,
+  type EditMessageTextParams,
   type ChaskyBotClientOptions,
   type GetChatHistoryParams,
   type GetUpdatesParams,

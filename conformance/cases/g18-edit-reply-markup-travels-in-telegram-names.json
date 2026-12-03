@@ -1,0 +1,169 @@
+{
+  "id": "g18-edit-reply-markup-travels-in-telegram-names",
+  "contractVersion": "1.0",
+  "guarantee": "G18",
+  "title": "editMessageReplyMarkup leaves with chat_id, message_id and the new keyboard in reply_markup, and no text",
+  "why": "Changing only the buttons is its own method so the text stays untouched and the message is not marked as edited (BK8.3). An SDK that routes a keyboard-only change through editMessageText has to resend a text it may not have, and marks the message as edited for every member; one that sends the keyboard under its own names has it ignored, and the server reads the edit as a removal. This case and the next are a pair: a keyboard goes out, and no keyboard means no field at all.",
+  "bot": {
+    "transport": "polling",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "editCallback": {
+        "keyboard": [
+          [
+            {
+              "text": "Deshacer",
+              "callback_data": "vote:undo"
+            }
+          ]
+        ]
+      }
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "callback_query": {
+                "id": "cq-0042",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "message": {
+                  "message_id": "r4",
+                  "from": {
+                    "id": "bot:b1",
+                    "name": "pepi",
+                    "is_bot": true
+                  },
+                  "chat": {
+                    "id": "c-group",
+                    "type": "group",
+                    "title": "Grupo Test"
+                  },
+                  "date": 1795800091,
+                  "text": "¿Almorzamos a la una?",
+                  "reply_markup": {
+                    "inline_keyboard": [
+                      [
+                        {
+                          "text": "Sí",
+                          "callback_data": "vote:yes"
+                        },
+                        {
+                          "text": "No",
+                          "callback_data": "vote:no"
+                        }
+                      ]
+                    ]
+                  }
+                },
+                "data": "vote:yes"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/editMessageReplyMarkup",
+        "body": {
+          "chat_id": "c-group",
+          "message_id": "r4",
+          "text": "$absent",
+          "chatId": "$absent",
+          "messageId": "$absent",
+          "replyMarkup": "$absent",
+          "reply_markup": {
+            "inlineKeyboard": "$absent",
+            "inline_keyboard": [
+              [
+                {
+                  "text": "Deshacer",
+                  "callback_data": "vote:undo",
+                  "url": "$absent",
+                  "callbackData": "$absent"
+                }
+              ]
+            ]
+          }
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": "r4",
+            "from": {
+              "id": "bot:b1",
+              "name": "pepi",
+              "is_bot": true
+            },
+            "chat": {
+              "id": "c-group",
+              "type": "group",
+              "title": "Grupo Test"
+            },
+            "date": 1795800091,
+            "text": "¿Almorzamos a la una?",
+            "reply_markup": {
+              "inline_keyboard": [
+                [
+                  {
+                    "text": "Deshacer",
+                    "callback_data": "vote:undo"
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": []
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

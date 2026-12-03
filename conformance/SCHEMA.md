@@ -144,6 +144,7 @@ function. The vocabulary is deliberately tiny; grow it only when a case needs it
 | `replyKeyboard` | rows of buttons in wire names, `[[{ "text", "callback_data" } \| { "text", "url" }]]`: the text reply carries this keyboard, built with the SDK's keyboard helpers exactly as an author would. A keyboard the SDK refuses fails the handler before any request (G18) |
 | `recordCallbacks` | registers a callback handler that records each tap it received, for `assert.callbacksSeen` (G18) |
 | `answerCallback` | `{ "text"?, "showAlert"? }`: registers a callback handler that answers each tap once, with the SDK's answer shortcut (G18) |
+| `editCallback` | `{ "text"?, "keyboard"? }`: registers a callback handler that edits the tapped message once per tap, with the SDK's edit shortcuts. With `text`, it changes the text through editMessageText; without it, only the keyboard through editMessageReplyMarkup. `keyboard` is rows of buttons in wire names, as in `replyKeyboard`; without it, the edit removes the keyboard (G18) |
 
 The handler sees **every** update, including kinds the SDK has no type for
 (G10): each adapter counts runs in the SDK's catch-all hook, not in its text

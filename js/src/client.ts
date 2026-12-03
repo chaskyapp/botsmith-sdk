@@ -92,6 +92,25 @@ export interface AnswerCallbackQueryParams {
   showAlert?: boolean | undefined;
 }
 
+export interface EditMessageTextParams {
+  chatId: ChatID;
+  messageId: MessageID;
+  /** The new text, with the rules of sendMessage. The message's mentions do not change. */
+  text: string;
+  /**
+   * The keyboard the message keeps. Omit it to **remove** the keyboard, as in
+   * Telegram: an edit that should keep the buttons has to send them again.
+   */
+  replyMarkup?: InlineKeyboardMarkup | undefined;
+}
+
+export interface EditMessageReplyMarkupParams {
+  chatId: ChatID;
+  messageId: MessageID;
+  /** The new keyboard. Omit it to remove the keyboard. */
+  replyMarkup?: InlineKeyboardMarkup | undefined;
+}
+
 /** The server's ceiling for answerCallbackQuery's `text`, in characters. */
 export const MAX_CALLBACK_ANSWER_CHARACTERS = 200;
 
@@ -305,6 +324,43 @@ export class ChaskyBotClient {
     if (params.showAlert) body["show_alert"] = true;
     await this.call<true>("answerCallbackQuery", body, { signal });
     return true;
+  }
+
+  /**
+   * Changes the text of one of the bot's messages, and its keyboard with it
+   * (G18). Without `replyMarkup` the keyboard is removed: the field is left
+   * out, never sent as a null or an empty keyboard. The message is marked as
+   * edited for every member.
+   *
+   * 400 MESSAGE_NOT_CHANGED when the text and the keyboard are the ones it
+   * already has, and 400 MESSAGE_CANT_BE_EDITED for a message with
+   * attachments: neither is worth retrying.
+   */
+  async editMessageText(params: EditMessageTextParams, signal?: AbortSignal): Promise<BotMessage> {
+    if (!params.text) throw new ChaskyUsageError("editMessageText requires a non-empty text");
+    const body: Record<string, unknown> = { chat_id: params.chatId, message_id: params.messageId, text: params.text };
+    if (params.replyMarkup !== undefined) {
+      validateKeyboard(params.replyMarkup);
+      body["reply_markup"] = toWireKeyboard(params.replyMarkup);
+    }
+    return toBotMessage(await this.call<WireBotMessage>("editMessageText", body, { signal }));
+  }
+
+  /**
+   * Changes only the keyboard of one of the bot's messages (G18), with or
+   * without attachments; the text stays and the message is not marked as
+   * edited. Without `replyMarkup` the keyboard is removed.
+   *
+   * 400 MESSAGE_NOT_CHANGED when the keyboard is the one it already has, or
+   * there is none to remove: not worth retrying.
+   */
+  async editMessageReplyMarkup(params: EditMessageReplyMarkupParams, signal?: AbortSignal): Promise<BotMessage> {
+    const body: Record<string, unknown> = { chat_id: params.chatId, message_id: params.messageId };
+    if (params.replyMarkup !== undefined) {
+      validateKeyboard(params.replyMarkup);
+      body["reply_markup"] = toWireKeyboard(params.replyMarkup);
+    }
+    return toBotMessage(await this.call<WireBotMessage>("editMessageReplyMarkup", body, { signal }));
   }
 
   /**

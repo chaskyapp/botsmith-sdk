@@ -74,4 +74,17 @@ assert.equal(requests, 1);
 await assert.rejects(client.answerCallbackQuery({ callbackQueryId: "cq", text: "x".repeat(201) }), /TEXT_TOO_LONG/);
 assert.equal(requests, 1);
 
+// The edits refuse what the server would refuse, before any request: an empty
+// text, and a keyboard out of bounds. Removing a keyboard is not one of them.
+await assert.rejects(client.editMessageText({ chatId: "c1", messageId: "m1", text: "" }), ChaskyUsageError);
+await assert.rejects(
+  client.editMessageText({ chatId: "c1", messageId: "m1", text: "x", replyMarkup: { inlineKeyboard: [] } }),
+  /REPLY_MARKUP_INVALID/,
+);
+await assert.rejects(
+  client.editMessageReplyMarkup({ chatId: "c1", messageId: "m1", replyMarkup: { inlineKeyboard: [[urlButton("Link", "http://x.y")]] } }),
+  /BUTTON_URL_INVALID/,
+);
+assert.equal(requests, 1);
+
 console.log("inline keyboard: ok");

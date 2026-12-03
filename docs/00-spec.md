@@ -807,8 +807,19 @@ to read in full before writing a bot.
   own: the author answers it once with `answerCallbackQuery`. A second answer
   is `400 CALLBACK_QUERY_ALREADY_ANSWERED`, a business error of that tap that
   is reported and never retried; a transient failure of the answer is
-  retried like any other. Editing a keyboard (`editMessageText`,
-  `editMessageReplyMarkup`) is not in this guarantee yet. (`g18` quartet)
+  retried like any other. The author edits a message of the bot with
+  `editMessageText` (`chat_id`, `message_id`, `text`, `reply_markup`) or, to
+  change only the buttons, `editMessageReplyMarkup` (`chat_id`, `message_id`,
+  `reply_markup`), which leaves the text alone and does not mark the message
+  as edited. In both, as in Telegram, an edit **without** `reply_markup`
+  removes the keyboard: the field is left out, never sent as a `null` or an
+  empty keyboard, which the server refuses. The text and the keyboard are
+  checked locally with the rules of `sendMessage`. An edit that changes
+  nothing is `400 MESSAGE_NOT_CHANGED`, and a text edit of a message with
+  attachments is `400 MESSAGE_CANT_BE_EDITED`: business errors of that edit,
+  reported and never retried. A transient failure of an edit is retried like
+  any other, so a `MESSAGE_NOT_CHANGED` right after one can mean the first
+  attempt landed. (`g18`, eight cases)
 
 #### Administration (M1–M6)
 

@@ -1,0 +1,138 @@
+{
+  "id": "g18-edit-without-reply-markup-removes-the-keyboard",
+  "contractVersion": "1.0",
+  "guarantee": "G18",
+  "title": "Removing a keyboard is an editMessageReplyMarkup with no reply_markup at all: never a null, never an empty keyboard",
+  "why": "As in Telegram, an edit without reply_markup removes the keyboard (BK7.5, BK8.1); that is the only way to take the buttons away. The server rejects a null (M1) and an empty inline_keyboard with 400 REPLY_MARKUP_INVALID, so an SDK that serialises \"no keyboard\" as either of them leaves the buttons in place and reports an error the author did not make. The field must not travel.",
+  "bot": {
+    "transport": "polling",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "editCallback": {}
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "callback_query": {
+                "id": "cq-0042",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "message": {
+                  "message_id": "r4",
+                  "from": {
+                    "id": "bot:b1",
+                    "name": "pepi",
+                    "is_bot": true
+                  },
+                  "chat": {
+                    "id": "c-group",
+                    "type": "group",
+                    "title": "Grupo Test"
+                  },
+                  "date": 1795800091,
+                  "text": "¿Almorzamos a la una?",
+                  "reply_markup": {
+                    "inline_keyboard": [
+                      [
+                        {
+                          "text": "Sí",
+                          "callback_data": "vote:yes"
+                        },
+                        {
+                          "text": "No",
+                          "callback_data": "vote:no"
+                        }
+                      ]
+                    ]
+                  }
+                },
+                "data": "vote:yes"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/editMessageReplyMarkup",
+        "body": {
+          "chat_id": "c-group",
+          "message_id": "r4",
+          "text": "$absent",
+          "chatId": "$absent",
+          "messageId": "$absent",
+          "replyMarkup": "$absent",
+          "reply_markup": "$absent"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": "r4",
+            "from": {
+              "id": "bot:b1",
+              "name": "pepi",
+              "is_bot": true
+            },
+            "chat": {
+              "id": "c-group",
+              "type": "group",
+              "title": "Grupo Test"
+            },
+            "date": 1795800091,
+            "text": "¿Almorzamos a la una?"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": []
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

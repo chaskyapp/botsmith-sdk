@@ -96,28 +96,14 @@ class SDKBot:
             )
             # Built with the SDK's helpers, as an author would; a keyboard the
             # server would refuse raises here, before any request (G18).
-            reply_markup = (
-                inline_keyboard(
-                    *(
-                        [
-                            url_button(b["text"], b["url"])
-                            if "url" in b
-                            else callback_button(b["text"], b.get("callback_data", ""))
-                            for b in row
-                        ]
-                        for row in spec["replyKeyboard"]
-                    )
-                )
-                if spec.get("replyKeyboard")
-                else None
-            )
+            reply_markup = _build_keyboard(spec["replyKeyboard"]) if spec.get("replyKeyboard") else None
             await event.reply(
                 spec.get("replyText") or event.message.text,
                 mentions=mentions,
                 reply_markup=reply_markup,
             )
 
-        if spec.get("recordCallbacks") or spec.get("answerCallback"):
+        if spec.get("recordCallbacks") or spec.get("answerCallback") or spec.get("editCallback") is not None:
 
             @self._bot.on_callback_query
             async def tapped(event: CallbackEvent) -> None:
@@ -139,6 +125,13 @@ class SDKBot:
                 answer = spec.get("answerCallback")
                 if answer:
                     await event.answer(answer.get("text"), show_alert=answer.get("showAlert", False))
+                edit = spec.get("editCallback")
+                if edit is not None:
+                    markup = _build_keyboard(edit["keyboard"]) if edit.get("keyboard") else None
+                    if "text" in edit:
+                        await event.edit_text(edit["text"], reply_markup=markup)
+                    else:
+                        await event.edit_reply_markup(markup)
 
         if spec.get("recordAttachments"):
 
@@ -268,3 +261,16 @@ def _replying(text: str):  # noqa: ANN202 - a handler factory
 
 def factory(options: BotOptions) -> BotUnderTest:
     return SDKBot(options)
+
+
+def _build_keyboard(rows: list[list[dict[str, str]]]) -> InlineKeyboardMarkup:
+    """Built with the SDK's helpers, as an author would (G18)."""
+    return inline_keyboard(
+        *(
+            [
+                url_button(b["text"], b["url"]) if "url" in b else callback_button(b["text"], b.get("callback_data", ""))
+                for b in row
+            ]
+            for row in rows
+        )
+    )

@@ -46,11 +46,16 @@ Go ships second.
 | `g18-keyboard-out-of-bounds-is-rejected-without-a-request` | callback_data is counted in bytes; a refused keyboard must not cost a request |
 | `g18-callback-query-reaches-its-handler` | A tap carries no message: an SDK that only reads update.message drops every tap |
 | `g18-answer-callback-query-once-and-already-answered-is-not-retried` | A tap is answered once; retrying the refusal only spends quota |
+| `g18-edit-message-text-travels-in-telegram-names` | An edit whose keyboard travels under another name removes the buttons instead of replacing them |
+| `g18-edit-reply-markup-travels-in-telegram-names` | Changing only the buttons must not resend the text nor mark the message as edited |
+| `g18-edit-without-reply-markup-removes-the-keyboard` | A null or an empty keyboard is a 400; the only removal is the missing field |
+| `g18-message-not-changed-is-not-retried` | An edit that changes nothing is refused for good; retrying it only spends the chat's quota |
 
 The three `g7-*` cases, the two `g4-*` cases, the two `g11-*` cases and the
 two `g17-*` cases are **pairs on purpose**, and so are the first two `g18-*`
-cases: 64 bytes of callback_data go out, 65 are refused. A single
-case can be satisfied by an SDK that is wrong in the opposite direction — one that
+cases (64 bytes of callback_data go out, 65 are refused) and the two
+`g18-edit-*-reply-markup-*` cases (a keyboard goes out, no keyboard is no
+field). A single case can be satisfied by an SDK that is wrong in the opposite direction — one that
 retries everything passes `g7-500`, one that stops on everything passes `g7-401`.
 The pair is what pins the boundary.
 
