@@ -64,6 +64,12 @@ export interface HandlerSpec {
   recordCallbacks?: boolean;
   /** Register a callback handler that answers every tap once with this (G18). */
   answerCallback?: { text?: string; showAlert?: boolean };
+  /**
+   * Register a callback handler that edits the tapped message once per tap (G18):
+   * the text and keyboard with `text`, only the keyboard without it. No
+   * `keyboard` removes it.
+   */
+  editCallback?: { text?: string; keyboard?: { text: string; callback_data?: string; url?: string }[][] };
 }
 
 export interface ManagementCall {

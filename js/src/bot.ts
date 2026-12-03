@@ -50,6 +50,19 @@ export interface CallbackContext {
    * seconds.
    */
   answer(options?: { text?: string; showAlert?: boolean }): Promise<void>;
+  /**
+   * editMessageText on the tapped message. Without `replyMarkup` the keyboard
+   * is removed, as in Telegram. A transient failure is retried; 400
+   * MESSAGE_NOT_CHANGED is thrown and never retried. Throws a usage error when
+   * the tap carried no message.
+   */
+  editText(text: string, options?: { replyMarkup?: InlineKeyboardMarkup }): Promise<BotMessage>;
+  /**
+   * editMessageReplyMarkup on the tapped message: only the buttons change.
+   * Without a keyboard, it removes the one the message has. Retried and thrown
+   * like `editText`.
+   */
+  editReplyMarkup(replyMarkup?: InlineKeyboardMarkup): Promise<BotMessage>;
 }
 
 export type CallbackHandler = (ctx: CallbackContext) => void | Promise<void>;
@@ -233,6 +246,33 @@ export function createBot(options: CreateBotOptions): Bot {
           { attempts: sendAttempts, signal: controller?.signal, onError: emitError },
         );
       },
+      editText: (text, editOptions) => {
+        const message = tappedMessage(callbackQuery, "editText");
+        return withRetry(
+          (signal) =>
+            client.editMessageText(
+              {
+                chatId: message.chat.id,
+                messageId: message.messageId,
+                text,
+                ...(editOptions?.replyMarkup ? { replyMarkup: editOptions.replyMarkup } : {}),
+              },
+              signal,
+            ),
+          { attempts: sendAttempts, signal: controller?.signal, onError: emitError },
+        );
+      },
+      editReplyMarkup: (replyMarkup) => {
+        const message = tappedMessage(callbackQuery, "editReplyMarkup");
+        return withRetry(
+          (signal) =>
+            client.editMessageReplyMarkup(
+              { chatId: message.chat.id, messageId: message.messageId, ...(replyMarkup ? { replyMarkup } : {}) },
+              signal,
+            ),
+          { attempts: sendAttempts, signal: controller?.signal, onError: emitError },
+        );
+      },
     };
   }
 
@@ -326,6 +366,14 @@ async function withRetry<T>(call: (signal: AbortSignal | undefined) => Promise<T
     }
   }
   throw lastError;
+}
+
+/** The message a tap was on, which the edit shortcuts change. */
+function tappedMessage(callbackQuery: CallbackQuery, shortcut: string): BotMessage {
+  if (!callbackQuery.message) {
+    throw new ChaskyUsageError(`${shortcut}: the tap carried no message to edit; use the client with its chat and message ids`);
+  }
+  return callbackQuery.message;
 }
 
 function newIdempotencyKey(): string {

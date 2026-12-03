@@ -58,6 +58,13 @@ export const ErrorDescription = {
   CallbackQueryNotFound: "CALLBACK_QUERY_NOT_FOUND",
   /** 400 from answerCallbackQuery: the tap was already answered. Never retried (G18). */
   CallbackQueryAlreadyAnswered: "CALLBACK_QUERY_ALREADY_ANSWERED",
+  /**
+   * 400 from editMessageText or editMessageReplyMarkup: the text and the
+   * keyboard are the ones the message already has. Never retried (G18).
+   */
+  MessageNotChanged: "MESSAGE_NOT_CHANGED",
+  /** 400 from editMessageText: the message has attachments. Never retried (G18). */
+  MessageCantBeEdited: "MESSAGE_CANT_BE_EDITED",
 } as const;
 
 /** The request never produced an envelope: network, DNS, abort, bad JSON. */
