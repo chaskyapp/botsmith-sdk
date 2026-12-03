@@ -280,6 +280,57 @@ class Client:
         )
         return True
 
+    async def edit_message_text(
+        self,
+        *,
+        chat_id: ChatID,
+        message_id: MessageID,
+        text: str,
+        reply_markup: InlineKeyboardMarkup | None = None,
+    ) -> BotMessage:
+        """Change the text of one of the bot's messages, and its keyboard with it (G18).
+
+        Without ``reply_markup`` the keyboard is **removed**, as in Telegram:
+        the field is left out, never sent as a null or an empty keyboard, so an
+        edit that should keep the buttons has to send them again. The message's
+        mentions do not change, and it is marked as edited for every member.
+
+        400 MESSAGE_NOT_CHANGED when the text and the keyboard are the ones it
+        already has, and 400 MESSAGE_CANT_BE_EDITED for a message with
+        attachments: neither is worth retrying.
+        """
+        if not text:
+            raise UsageError("edit_message_text requires a non-empty text")
+        body: dict[str, Any] = {"chat_id": chat_id, "message_id": message_id, "text": text}
+        return await self._edit("editMessageText", body, reply_markup)
+
+    async def edit_message_reply_markup(
+        self,
+        *,
+        chat_id: ChatID,
+        message_id: MessageID,
+        reply_markup: InlineKeyboardMarkup | None = None,
+    ) -> BotMessage:
+        """Change only the keyboard of one of the bot's messages (G18).
+
+        Works with or without attachments; the text stays and the message is
+        not marked as edited. Without ``reply_markup`` the keyboard is removed.
+
+        400 MESSAGE_NOT_CHANGED when the keyboard is the one it already has, or
+        there is none to remove: not worth retrying.
+        """
+        body: dict[str, Any] = {"chat_id": chat_id, "message_id": message_id}
+        return await self._edit("editMessageReplyMarkup", body, reply_markup)
+
+    async def _edit(
+        self, method: str, body: dict[str, Any], reply_markup: InlineKeyboardMarkup | None
+    ) -> BotMessage:
+        # The keyboard travels only when there is one: its absence removes it.
+        if reply_markup is not None:
+            validate_keyboard(reply_markup)
+            body["reply_markup"] = keyboard_to_wire(reply_markup)
+        return message_from_wire(await self._call(method, body))
+
     async def answer_callback_query(
         self, *, callback_query_id: str, text: str | None = None, show_alert: bool = False
     ) -> bool:

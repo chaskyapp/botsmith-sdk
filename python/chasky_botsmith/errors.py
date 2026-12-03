@@ -76,6 +76,12 @@ CALLBACK_QUERY_NOT_FOUND = "CALLBACK_QUERY_NOT_FOUND"
 #: 400 from answer_callback_query: the tap was already answered. Never retried
 #: (G18).
 CALLBACK_QUERY_ALREADY_ANSWERED = "CALLBACK_QUERY_ALREADY_ANSWERED"
+#: 400 from edit_message_text or edit_message_reply_markup: the text and the
+#: keyboard are the ones the message already has. Never retried (G18).
+MESSAGE_NOT_CHANGED = "MESSAGE_NOT_CHANGED"
+#: 400 from edit_message_text: the message has attachments. Never retried
+#: (G18).
+MESSAGE_CANT_BE_EDITED = "MESSAGE_CANT_BE_EDITED"
 
 ErrorClass = Literal["terminal", "business", "transient"]
 ErrorSource = Literal["poll", "call"]

@@ -110,5 +110,33 @@ class SendDocumentKeyboardTest(unittest.IsolatedAsyncioTestCase):
         await client.aclose()
 
 
+class EditRefusalTest(unittest.IsolatedAsyncioTestCase):
+    async def test_edits_refuse_before_any_request(self) -> None:
+        bodies: list[bytes] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            bodies.append(request.read())
+            result = {"message_id": "m1", "chat": {"id": "c1", "type": "private"}, "date": 1, "text": "x"}
+            return httpx.Response(200, json={"ok": True, "result": result})
+
+        client = Client(
+            "t", base_url="https://example.test/api/v1", http=httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        )
+        with self.assertRaises(UsageError):
+            await client.edit_message_text(chat_id="c1", message_id="m1", text="")
+        with self.assertRaisesRegex(UsageError, REPLY_MARKUP_INVALID):
+            await client.edit_message_text(chat_id="c1", message_id="m1", text="x", reply_markup=_markup())
+        with self.assertRaisesRegex(UsageError, BUTTON_URL_INVALID):
+            await client.edit_message_reply_markup(
+                chat_id="c1", message_id="m1", reply_markup=_markup([url_button("Link", "http://x.y")])
+            )
+        self.assertEqual(bodies, [])
+
+        # A removal is the missing field, not a refusal.
+        await client.edit_message_reply_markup(chat_id="c1", message_id="m1")
+        self.assertEqual(json.loads(bodies[0]), {"chat_id": "c1", "message_id": "m1"})
+        await client.aclose()
+
+
 if __name__ == "__main__":
     unittest.main()
