@@ -38,6 +38,11 @@ export interface BotUnderTest {
    * (SCHEMA.md, `historySeen`). Absent when the bot reads no history.
    */
   readonly historySeen?: readonly { updateId: number; messageIds: string[] }[];
+  /**
+   * What the callback handler received, translated back into wire names
+   * (SCHEMA.md, `callbacksSeen`). Absent when the bot has no such handler.
+   */
+  readonly callbacksSeen?: readonly Json[];
 }
 
 export interface BotUnderTestOptions {

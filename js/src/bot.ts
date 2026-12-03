@@ -2,7 +2,7 @@ import { ChaskyBotClient, type ChaskyBotClientOptions } from "./client.js";
 import { ChaskyUsageError, classify, retryDelayMs } from "./errors.js";
 import type { InputFile } from "./files.js";
 import { polling, sleep, type Transport } from "./polling.js";
-import type { BotMessage, ChatHistoryPage, ChatID, MessageID, Update, UserID } from "./types.js";
+import type { BotMessage, CallbackQuery, ChatHistoryPage, ChatID, InlineKeyboardMarkup, MessageID, Update, UserID } from "./types.js";
 
 export interface Context {
   readonly update: Update;
@@ -33,7 +33,26 @@ export interface ReplyOptions {
   replyToMessageId?: MessageID;
   /** `{ "<name as it appears in text>": "<user id>" }`, as in sendMessage. */
   mentions?: Record<string, UserID>;
+  /** Buttons under the reply, built with `inlineKeyboard` (G18). */
+  replyMarkup?: InlineKeyboardMarkup;
 }
+
+/** What a callback handler receives: a tap on one of the bot's buttons (G18). */
+export interface CallbackContext {
+  readonly update: Update;
+  readonly callbackQuery: CallbackQuery;
+  readonly client: ChaskyBotClient;
+  /**
+   * answerCallbackQuery for this tap. Call it once: a second answer is 400
+   * CALLBACK_QUERY_ALREADY_ANSWERED, which is thrown and never retried. A
+   * transient failure (a 429, a 5xx, the network) is retried. The runtime never
+   * answers on its own: a tap left unanswered ends its loading state after 15
+   * seconds.
+   */
+  answer(options?: { text?: string; showAlert?: boolean }): Promise<void>;
+}
+
+export type CallbackHandler = (ctx: CallbackContext) => void | Promise<void>;
 
 export interface DocumentReplyOptions extends ReplyOptions {
   /** Up to 1024 characters; mentions name people as they appear here. */
@@ -60,6 +79,11 @@ export interface Bot {
    * (G14).
    */
   on(event: "attachment", handler: Handler): Bot;
+  /**
+   * Runs for a tap on a callback button. The update carries no message, so
+   * the text and command handlers never see it (G18).
+   */
+  on(event: "callback_query", handler: CallbackHandler): Bot;
   /** Runs before the text and command handlers, for every update (G10). */
   on(event: "update", handler: UpdateHandler): Bot;
   onError(listener: (error: unknown) => void): Bot;
@@ -77,6 +101,7 @@ export function createBot(options: CreateBotOptions): Bot {
   const commands = new Map<string, Handler>();
   const textHandlers: Handler[] = [];
   const attachmentHandlers: Handler[] = [];
+  const callbackHandlers: CallbackHandler[] = [];
   const updateHandlers: UpdateHandler[] = [];
   const errorListeners: ((error: unknown) => void)[] = [];
   const fatalListeners: ((error: unknown) => void)[] = [];
@@ -95,6 +120,12 @@ export function createBot(options: CreateBotOptions): Bot {
 
   async function dispatch(update: Update): Promise<void> {
     for (const updateHandler of updateHandlers) await updateHandler(update, client);
+    const callbackQuery = update.callbackQuery;
+    if (callbackQuery) {
+      const ctx = makeCallbackContext(update, callbackQuery);
+      for (const callbackHandler of callbackHandlers) await callbackHandler(ctx);
+      return;
+    }
     const message = update.message;
     if (!message) return;
     const ctx = makeContext(update, message);
@@ -141,6 +172,7 @@ export function createBot(options: CreateBotOptions): Bot {
                 text,
                 ...(replyOptions?.replyToMessageId ? { replyToMessageId: replyOptions.replyToMessageId } : {}),
                 ...(replyOptions?.mentions ? { mentions: replyOptions.mentions } : {}),
+                ...(replyOptions?.replyMarkup ? { replyMarkup: replyOptions.replyMarkup } : {}),
               },
               send,
             ),
@@ -158,6 +190,7 @@ export function createBot(options: CreateBotOptions): Bot {
                 ...(replyOptions?.caption ? { caption: replyOptions.caption } : {}),
                 ...(replyOptions?.replyToMessageId ? { replyToMessageId: replyOptions.replyToMessageId } : {}),
                 ...(replyOptions?.mentions ? { mentions: replyOptions.mentions } : {}),
+                ...(replyOptions?.replyMarkup ? { replyMarkup: replyOptions.replyMarkup } : {}),
               },
               send,
             ),
@@ -181,14 +214,37 @@ export function createBot(options: CreateBotOptions): Bot {
     };
   }
 
+  function makeCallbackContext(update: Update, callbackQuery: CallbackQuery): CallbackContext {
+    return {
+      update,
+      callbackQuery,
+      client,
+      answer: async (answerOptions) => {
+        await withRetry(
+          (signal) =>
+            client.answerCallbackQuery(
+              {
+                callbackQueryId: callbackQuery.id,
+                ...(answerOptions?.text ? { text: answerOptions.text } : {}),
+                ...(answerOptions?.showAlert ? { showAlert: true } : {}),
+              },
+              signal,
+            ),
+          { attempts: sendAttempts, signal: controller?.signal, onError: emitError },
+        );
+      },
+    };
+  }
+
   const bot: Bot = {
     client,
     command(name, handler) {
       commands.set(name.replace(/^\//, ""), handler);
       return bot;
     },
-    on(event: "text" | "attachment" | "update", handler: Handler | UpdateHandler) {
+    on(event: "text" | "attachment" | "callback_query" | "update", handler: Handler | CallbackHandler | UpdateHandler) {
       if (event === "update") updateHandlers.push(handler as UpdateHandler);
+      else if (event === "callback_query") callbackHandlers.push(handler as CallbackHandler);
       else if (event === "attachment") attachmentHandlers.push(handler as Handler);
       else textHandlers.push(handler as Handler);
       return bot;

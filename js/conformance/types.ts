@@ -58,6 +58,12 @@ export interface HandlerSpec {
   readHistory?: { limit: number };
   /** React to the message with this string, through the SDK's reaction method (G17). */
   react?: string;
+  /** The text reply carries this keyboard, in wire names, built with the SDK's helpers (G18). */
+  replyKeyboard?: { text: string; callback_data?: string; url?: string }[][];
+  /** Register a callback handler that records what it received, for `callbacksSeen` (G18). */
+  recordCallbacks?: boolean;
+  /** Register a callback handler that answers every tap once with this (G18). */
+  answerCallback?: { text?: string; showAlert?: boolean };
 }
 
 export interface ManagementCall {
@@ -95,6 +101,8 @@ export interface Assertions {
   attachmentsSeen?: Json[];
   /** Every history read, in order, compared exactly (G16). */
   historySeen?: { updateId: number; messageIds: string[] }[];
+  /** Every run of the callback handler, in order, compared exactly (G18). */
+  callbacksSeen?: Json[];
 }
 
 export interface ConformanceCase {

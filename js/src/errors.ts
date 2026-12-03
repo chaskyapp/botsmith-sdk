@@ -45,6 +45,19 @@ export const ErrorDescription = {
    * sending, with a ChaskyUsageError naming this code (G17).
    */
   InvalidCodePoint: "INVALID_CODE_POINT",
+  /**
+   * 400 from sendMessage or sendDocument: the keyboard's shape is outside the
+   * server's limits. The SDK refuses it before sending, naming this code (G18).
+   */
+  ReplyMarkupInvalid: "REPLY_MARKUP_INVALID",
+  /** 400: a button's callback data is over 64 bytes. Refused locally too (G18). */
+  CallbackDataTooLong: "CALLBACK_DATA_TOO_LONG",
+  /** 400: a button's url is not absolute https with a host. Refused locally too (G18). */
+  ButtonUrlInvalid: "BUTTON_URL_INVALID",
+  /** 400 from answerCallbackQuery: unknown, another bot's, or older than 15 minutes. */
+  CallbackQueryNotFound: "CALLBACK_QUERY_NOT_FOUND",
+  /** 400 from answerCallbackQuery: the tap was already answered. Never retried (G18). */
+  CallbackQueryAlreadyAnswered: "CALLBACK_QUERY_ALREADY_ANSWERED",
 } as const;
 
 /** The request never produced an envelope: network, DNS, abort, bad JSON. */

@@ -88,6 +88,42 @@ export interface BotMessage {
   /** True only when the message mentions THIS bot. Absent otherwise. */
   mentioned?: boolean;
   replyToMessage?: ReplyTo;
+  /**
+   * The keyboard the message carries. Only on the bot's own messages: a sent
+   * message, its history, and the message of a callback query (G18).
+   */
+  replyMarkup?: InlineKeyboardMarkup;
+}
+
+/**
+ * One button of an inline keyboard. It carries exactly one of `callbackData`
+ * (a tap reaches the bot as a callback query) or `url` (an https link the
+ * client opens; the bot is not told).
+ */
+export interface InlineKeyboardButton {
+  /** 1 to 64 characters after trimming spaces. */
+  text: string;
+  /** 1 to 64 BYTES, not characters. Two buttons may carry the same data. */
+  callbackData?: string;
+  /** Absolute https, with a host and no user or password, up to 2048 bytes. */
+  url?: string;
+}
+
+/** Rows of buttons, top to bottom: 1 to 10 rows, 1 to 8 a row, 50 in all. */
+export interface InlineKeyboardMarkup {
+  inlineKeyboard: InlineKeyboardButton[][];
+}
+
+/** A person tapped a callback button of one of the bot's messages (G18). */
+export interface CallbackQuery {
+  /** Answer it with answerCallbackQuery, once, within 15 minutes. */
+  id: string;
+  /** Who tapped. */
+  from: BotUser;
+  /** The message tapped, with the keyboard it had when tapped. */
+  message?: BotMessage;
+  /** The tapped button's `callbackData`, exactly as the bot set it. */
+  data: string;
 }
 
 /** `member` or `left`; the modes only travel while the bot is a member. */
@@ -113,6 +149,7 @@ export interface Update {
   updateId: UpdateID;
   message?: BotMessage;
   myChatMember?: ChatMemberUpdated;
+  callbackQuery?: CallbackQuery;
   /**
    * The update exactly as the server sent it. For a kind this version has no
    * field for, this is the only way to read it — and it still arrives (G10).
@@ -227,6 +264,17 @@ export interface WireBotMessage {
   mentions?: { user_id: UserID; name?: string }[];
   mentioned?: boolean;
   reply_to_message?: { message_id: MessageID; from?: WireUser; text?: string };
+  reply_markup?: WireInlineKeyboardMarkup;
+}
+
+export interface WireInlineKeyboardButton {
+  text: string;
+  callback_data?: string;
+  url?: string;
+}
+
+export interface WireInlineKeyboardMarkup {
+  inline_keyboard: WireInlineKeyboardButton[][];
 }
 
 export interface WireChatHistory {
@@ -249,5 +297,11 @@ export interface WireUpdate {
     date: number;
     old_state?: WireMemberState;
     new_state?: WireMemberState;
+  };
+  callback_query?: {
+    id: string;
+    from?: WireUser;
+    message?: WireBotMessage;
+    data?: string;
   };
 }
