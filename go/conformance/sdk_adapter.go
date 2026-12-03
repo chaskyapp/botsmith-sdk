@@ -26,6 +26,7 @@ type sdkBot struct {
 	warns         []string
 	seen          []any
 	history       []any
+	callbacks     []any
 	scratch       string
 }
 
@@ -128,9 +129,56 @@ func NewSDKBot(opts BotOptions) BotUnderTest {
 				opts.Mentions[m.Name] = m.UserID
 			}
 		}
+		if len(spec.ReplyKeyboard) > 0 {
+			// Built with the SDK's helpers, as an author would; a keyboard the
+			// server would refuse fails here, before any request (G18).
+			var rows [][]chaskybot.InlineKeyboardButton
+			for _, row := range spec.ReplyKeyboard {
+				var buttons []chaskybot.InlineKeyboardButton
+				for _, b := range row {
+					if b.URL != nil {
+						buttons = append(buttons, chaskybot.URLButton(b.Text, *b.URL))
+					} else {
+						buttons = append(buttons, chaskybot.CallbackButton(b.Text, b.CallbackData))
+					}
+				}
+				rows = append(rows, chaskybot.Row(buttons...))
+			}
+			opts.ReplyMarkup = chaskybot.InlineKeyboard(rows...)
+		}
 		_, err := e.ReplyWith(ctx, text, opts)
 		return err
 	})
+	if spec.RecordCallbacks || spec.AnswerCallback != nil {
+		bot.HandleCallbackQuery(func(ctx context.Context, e *chaskybot.CallbackEvent) error {
+			if spec.RecordCallbacks {
+				q := e.Query
+				var message any
+				if m := q.Message; m != nil {
+					message = map[string]any{
+						"message_id":   m.ID,
+						"chat_id":      m.Chat.ID,
+						"text":         m.Text,
+						"reply_markup": wireKeyboard(m.ReplyMarkup),
+					}
+				}
+				isBot := q.From.IsBot != nil && *q.From.IsBot
+				s.mu.Lock()
+				s.callbacks = append(s.callbacks, map[string]any{
+					"updateId": e.Update.ID,
+					"id":       q.ID,
+					"data":     q.Data,
+					"from":     map[string]any{"id": q.From.ID, "name": q.From.Name, "is_bot": isBot},
+					"message":  message,
+				})
+				s.mu.Unlock()
+			}
+			if a := spec.AnswerCallback; a != nil {
+				return e.Answer(ctx, chaskybot.AnswerOptions{Text: a.Text, ShowAlert: a.ShowAlert})
+			}
+			return nil
+		})
+	}
 	if spec.RecordAttachments {
 		bot.HandleAttachment(func(ctx context.Context, e *chaskybot.Event) error {
 			attachments := []any{}
@@ -257,6 +305,34 @@ func (s *sdkBot) HistorySeen() []any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]any{}, s.history...)
+}
+
+func (s *sdkBot) CallbacksSeen() []any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]any{}, s.callbacks...)
+}
+
+func wireKeyboard(markup *chaskybot.InlineKeyboardMarkup) any {
+	if markup == nil {
+		return nil
+	}
+	rows := []any{}
+	for _, row := range markup.InlineKeyboard {
+		buttons := []any{}
+		for _, b := range row {
+			wire := map[string]any{"text": b.Text}
+			if b.CallbackData != "" {
+				wire["callback_data"] = b.CallbackData
+			}
+			if b.URL != "" {
+				wire["url"] = b.URL
+			}
+			buttons = append(buttons, wire)
+		}
+		rows = append(rows, buttons)
+	}
+	return map[string]any{"inline_keyboard": rows}
 }
 
 func wireAttachment(a chaskybot.Attachment) map[string]any {

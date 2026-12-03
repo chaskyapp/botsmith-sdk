@@ -64,6 +64,8 @@ type SendDocumentParams struct {
 	ReplyToMessageID MessageID
 	// Mentions name people as they appear in Caption, as in SendMessage.
 	Mentions map[string]UserID
+	// ReplyMarkup is as in SendMessage.
+	ReplyMarkup *InlineKeyboardMarkup
 	// IdempotencyKey is managed by the runtime; see G4.
 	IdempotencyKey string
 }
@@ -86,6 +88,11 @@ func (c *Client) SendDocument(ctx context.Context, p SendDocumentParams) (*Messa
 	if doc.Size <= 0 {
 		return nil, &UsageError{Message: fmt.Sprintf("FILE_REQUIRED: %s is empty", doc.Name)}
 	}
+	if p.ReplyMarkup != nil {
+		if err := p.ReplyMarkup.Validate(); err != nil {
+			return nil, err
+		}
+	}
 
 	fields := [][2]string{{"chat_id", p.ChatID}}
 	if p.Caption != "" {
@@ -101,6 +108,14 @@ func (c *Client) SendDocument(ctx context.Context, p SendDocumentParams) (*Messa
 			return nil, &UsageError{Message: fmt.Sprintf("sendDocument: could not encode mentions: %s", err)}
 		}
 		fields = append(fields, [2]string{"mentions", string(encoded)})
+	}
+	// A text field holding the JSON object, as with mentions.
+	if p.ReplyMarkup != nil {
+		encoded, err := json.Marshal(p.ReplyMarkup.toWire())
+		if err != nil {
+			return nil, &UsageError{Message: fmt.Sprintf("sendDocument: could not encode reply_markup: %s", err)}
+		}
+		fields = append(fields, [2]string{"reply_markup", string(encoded)})
 	}
 
 	file, err := doc.Open()

@@ -77,7 +77,27 @@ func RunCase(c Case, factory Factory) []Failure {
 	failures = append(failures, checkAssertions(c, bot, secondStartRejected, stopDuration)...)
 	failures = append(failures, checkAttachmentsSeen(c, bot, fake.BaseURL())...)
 	failures = append(failures, checkHistorySeen(c, bot)...)
+	failures = append(failures, checkCallbacksSeen(c, bot)...)
 	return failures
+}
+
+// checkCallbacksSeen compares exactly and in order: a dropped or renamed field
+// of the tap is the defect this assertion exists to catch (G18).
+func checkCallbacksSeen(c Case, bot BotUnderTest) []Failure {
+	if c.Assert.CallbacksSeen == nil {
+		return nil
+	}
+	actual := []any{}
+	if recorder, ok := bot.(CallbackRecorder); ok {
+		actual = recorder.CallbacksSeen()
+	}
+	want := canonicalJSON(c.Assert.CallbacksSeen)
+	encoded, _ := json.Marshal(actual)
+	got := canonicalJSON(encoded)
+	if want == got {
+		return nil
+	}
+	return []Failure{{Where: "assert.callbacksSeen", Detail: fmt.Sprintf("expected %s, got %s", want, got)}}
 }
 
 // checkAttachmentsSeen compares exactly, not partially: a field the SDK dropped
