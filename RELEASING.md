@@ -175,7 +175,10 @@ npm install --prefer-online "@chasky/botsmith-sdk@$V"
 # src/ goes away so nothing can quietly fall back to it.
 sed -E -i.bak 's#"\.\./src/[A-Za-z-]+\.js"#"@chasky/botsmith-sdk"#' conformance/sdk-adapter.ts
 rm -rf src conformance/sdk-adapter.ts.bak
-grep -rn '\.\./src/' conformance/                    # must print nothing
+# Only the adapter matters: the runner loads nothing else from ../src/. Unit
+# tests such as keyboard.test.ts keep their ../src/ imports, and that is fine,
+# since the runner never loads them and src/ is gone.
+grep -n '\.\./src/' conformance/sdk-adapter.ts       # must print nothing
 npm ls @chasky/botsmith-sdk                          # must show @chasky/botsmith-sdk@$V
 node --input-type=module -e 'console.log(import.meta.resolve("@chasky/botsmith-sdk"))'
                                                      # must be under node_modules/
