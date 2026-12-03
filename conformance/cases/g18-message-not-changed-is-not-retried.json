@@ -1,0 +1,209 @@
+{
+  "id": "g18-message-not-changed-is-not-retried",
+  "contractVersion": "1.0",
+  "guarantee": "G18",
+  "title": "An edit answered 400 MESSAGE_NOT_CHANGED reaches the author once, without a retry, and the bot keeps running",
+  "why": "An edit that leaves the text and the keyboard as they are, or removes a keyboard that is already gone, is refused with 400 MESSAGE_NOT_CHANGED (BK7.6, BK8.4). It is a business error of that edit, not a transient failure: the second tap here removes the keyboard the first tap already removed, and resending it only repeats the refusal and spends the chat's quota of one edit per second. It must not stop the bot either: the next update is still handled.",
+  "bot": {
+    "transport": "polling",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "editCallback": {}
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "callback_query": {
+                "id": "cq-0042",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "message": {
+                  "message_id": "r4",
+                  "from": {
+                    "id": "bot:b1",
+                    "name": "pepi",
+                    "is_bot": true
+                  },
+                  "chat": {
+                    "id": "c-group",
+                    "type": "group",
+                    "title": "Grupo Test"
+                  },
+                  "date": 1795800091,
+                  "text": "¿Almorzamos a la una?",
+                  "reply_markup": {
+                    "inline_keyboard": [
+                      [
+                        {
+                          "text": "Sí",
+                          "callback_data": "vote:yes"
+                        },
+                        {
+                          "text": "No",
+                          "callback_data": "vote:no"
+                        }
+                      ]
+                    ]
+                  }
+                },
+                "data": "vote:yes"
+              }
+            },
+            {
+              "update_id": 6,
+              "callback_query": {
+                "id": "cq-0043",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "message": {
+                  "message_id": "r4",
+                  "from": {
+                    "id": "bot:b1",
+                    "name": "pepi",
+                    "is_bot": true
+                  },
+                  "chat": {
+                    "id": "c-group",
+                    "type": "group",
+                    "title": "Grupo Test"
+                  },
+                  "date": 1795800091,
+                  "text": "¿Almorzamos a la una?",
+                  "reply_markup": {
+                    "inline_keyboard": [
+                      [
+                        {
+                          "text": "Sí",
+                          "callback_data": "vote:yes"
+                        },
+                        {
+                          "text": "No",
+                          "callback_data": "vote:no"
+                        }
+                      ]
+                    ]
+                  }
+                },
+                "data": "vote:yes"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/editMessageReplyMarkup",
+        "body": {
+          "chat_id": "c-group",
+          "message_id": "r4",
+          "reply_markup": "$absent"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": "r4",
+            "from": {
+              "id": "bot:b1",
+              "name": "pepi",
+              "is_bot": true
+            },
+            "chat": {
+              "id": "c-group",
+              "type": "group",
+              "title": "Grupo Test"
+            },
+            "date": 1795800091,
+            "text": "¿Almorzamos a la una?"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/editMessageReplyMarkup",
+        "body": {
+          "chat_id": "c-group",
+          "message_id": "r4",
+          "reply_markup": "$absent"
+        }
+      },
+      "respond": {
+        "status": 400,
+        "body": {
+          "ok": false,
+          "error_code": 400,
+          "description": "MESSAGE_NOT_CHANGED"
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 7
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "handlerRuns": [
+      {
+        "updateId": 5,
+        "times": 1
+      },
+      {
+        "updateId": 6,
+        "times": 1
+      }
+    ],
+    "errorsReported": [
+      {
+        "code": 400,
+        "contains": "MESSAGE_NOT_CHANGED"
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}
