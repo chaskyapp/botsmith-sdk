@@ -110,3 +110,38 @@ func TestSendDocumentCarriesTheKeyboard(t *testing.T) {
 		t.Fatalf("refused calls must not reach the server: %d requests", requests)
 	}
 }
+
+// The edits refuse what the server would refuse, before any request: an empty
+// text and a keyboard out of bounds. A nil keyboard is a removal, not one of
+// them.
+func TestEditsRefuseBeforeAnyRequest(t *testing.T) {
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		_, _ = io.WriteString(w, `{"ok":true,"result":{"message_id":"m1","chat":{"id":"c1","type":"private"},"date":1,"text":"x"}}`)
+	}))
+	defer srv.Close()
+	client, err := NewClient(Options{Token: "t", BaseURL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+
+	if _, err := client.EditMessageText(ctx, EditMessageTextParams{ChatID: "c1", MessageID: "m1"}); err == nil {
+		t.Fatal("an empty text must be refused")
+	}
+	empty := &InlineKeyboardMarkup{}
+	if _, err := client.EditMessageText(ctx, EditMessageTextParams{ChatID: "c1", MessageID: "m1", Text: "x", ReplyMarkup: empty}); err == nil || !strings.HasPrefix(err.Error(), DescReplyMarkupInvalid) {
+		t.Fatalf("want %s, got %v", DescReplyMarkupInvalid, err)
+	}
+	bad := InlineKeyboard(Row(URLButton("L", "http://x.y")))
+	if _, err := client.EditMessageReplyMarkup(ctx, EditMessageReplyMarkupParams{ChatID: "c1", MessageID: "m1", ReplyMarkup: bad}); err == nil || !strings.HasPrefix(err.Error(), DescButtonURLInvalid) {
+		t.Fatalf("want %s, got %v", DescButtonURLInvalid, err)
+	}
+	if requests != 0 {
+		t.Fatalf("refused edits must not reach the server: %d requests", requests)
+	}
+	if _, err := client.EditMessageReplyMarkup(ctx, EditMessageReplyMarkupParams{ChatID: "c1", MessageID: "m1"}); err != nil {
+		t.Fatalf("removing the keyboard: %v", err)
+	}
+}

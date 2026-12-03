@@ -138,6 +138,40 @@ func (e *CallbackEvent) Answer(ctx context.Context, o AnswerOptions) error {
 	return err
 }
 
+// EditText calls EditMessageText on the tapped message. A nil markup removes
+// the keyboard, as in Telegram. A transient failure is retried; 400
+// MESSAGE_NOT_CHANGED is returned and never retried. A tap that carried no
+// message returns a UsageError.
+func (e *CallbackEvent) EditText(ctx context.Context, text string, markup *InlineKeyboardMarkup) (*Message, error) {
+	m, err := e.tappedMessage("EditText")
+	if err != nil {
+		return nil, err
+	}
+	return retry(ctx, func() (*Message, error) {
+		return e.client.EditMessageText(ctx, EditMessageTextParams{ChatID: m.Chat.ID, MessageID: m.ID, Text: text, ReplyMarkup: markup})
+	}, e.attempts, e.onError)
+}
+
+// EditReplyMarkup calls EditMessageReplyMarkup on the tapped message: only
+// the buttons change. A nil markup removes the keyboard. Retried and returned
+// like EditText.
+func (e *CallbackEvent) EditReplyMarkup(ctx context.Context, markup *InlineKeyboardMarkup) (*Message, error) {
+	m, err := e.tappedMessage("EditReplyMarkup")
+	if err != nil {
+		return nil, err
+	}
+	return retry(ctx, func() (*Message, error) {
+		return e.client.EditMessageReplyMarkup(ctx, EditMessageReplyMarkupParams{ChatID: m.Chat.ID, MessageID: m.ID, ReplyMarkup: markup})
+	}, e.attempts, e.onError)
+}
+
+func (e *CallbackEvent) tappedMessage(shortcut string) (*Message, error) {
+	if e.Query.Message == nil {
+		return nil, &UsageError{Message: shortcut + ": the tap carried no message to edit; use the client with its chat and message ids"}
+	}
+	return e.Query.Message, nil
+}
+
 // Client is the raw client, to send or edit beyond the answer.
 func (e *CallbackEvent) Client() *Client { return e.client }
 

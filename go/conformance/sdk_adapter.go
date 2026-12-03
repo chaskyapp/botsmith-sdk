@@ -130,26 +130,14 @@ func NewSDKBot(opts BotOptions) BotUnderTest {
 			}
 		}
 		if len(spec.ReplyKeyboard) > 0 {
-			// Built with the SDK's helpers, as an author would; a keyboard the
-			// server would refuse fails here, before any request (G18).
-			var rows [][]chaskybot.InlineKeyboardButton
-			for _, row := range spec.ReplyKeyboard {
-				var buttons []chaskybot.InlineKeyboardButton
-				for _, b := range row {
-					if b.URL != nil {
-						buttons = append(buttons, chaskybot.URLButton(b.Text, *b.URL))
-					} else {
-						buttons = append(buttons, chaskybot.CallbackButton(b.Text, b.CallbackData))
-					}
-				}
-				rows = append(rows, chaskybot.Row(buttons...))
-			}
-			opts.ReplyMarkup = chaskybot.InlineKeyboard(rows...)
+			// A keyboard the server would refuse fails here, before any
+			// request (G18).
+			opts.ReplyMarkup = buildKeyboard(spec.ReplyKeyboard)
 		}
 		_, err := e.ReplyWith(ctx, text, opts)
 		return err
 	})
-	if spec.RecordCallbacks || spec.AnswerCallback != nil {
+	if spec.RecordCallbacks || spec.AnswerCallback != nil || spec.EditCallback != nil {
 		bot.HandleCallbackQuery(func(ctx context.Context, e *chaskybot.CallbackEvent) error {
 			if spec.RecordCallbacks {
 				q := e.Query
@@ -174,7 +162,22 @@ func NewSDKBot(opts BotOptions) BotUnderTest {
 				s.mu.Unlock()
 			}
 			if a := spec.AnswerCallback; a != nil {
-				return e.Answer(ctx, chaskybot.AnswerOptions{Text: a.Text, ShowAlert: a.ShowAlert})
+				if err := e.Answer(ctx, chaskybot.AnswerOptions{Text: a.Text, ShowAlert: a.ShowAlert}); err != nil {
+					return err
+				}
+			}
+			if edit := spec.EditCallback; edit != nil {
+				var markup *chaskybot.InlineKeyboardMarkup
+				if len(edit.Keyboard) > 0 {
+					markup = buildKeyboard(edit.Keyboard)
+				}
+				var err error
+				if edit.Text != nil {
+					_, err = e.EditText(ctx, *edit.Text, markup)
+				} else {
+					_, err = e.EditReplyMarkup(ctx, markup)
+				}
+				return err
 			}
 			return nil
 		})
@@ -311,6 +314,24 @@ func (s *sdkBot) CallbacksSeen() []any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]any{}, s.callbacks...)
+}
+
+// buildKeyboard builds a case's keyboard with the SDK's helpers, as an author
+// would (G18).
+func buildKeyboard(spec []wireButtonsRow) *chaskybot.InlineKeyboardMarkup {
+	var rows [][]chaskybot.InlineKeyboardButton
+	for _, row := range spec {
+		var buttons []chaskybot.InlineKeyboardButton
+		for _, b := range row {
+			if b.URL != nil {
+				buttons = append(buttons, chaskybot.URLButton(b.Text, *b.URL))
+			} else {
+				buttons = append(buttons, chaskybot.CallbackButton(b.Text, b.CallbackData))
+			}
+		}
+		rows = append(rows, chaskybot.Row(buttons...))
+	}
+	return chaskybot.InlineKeyboard(rows...)
 }
 
 func wireKeyboard(markup *chaskybot.InlineKeyboardMarkup) any {

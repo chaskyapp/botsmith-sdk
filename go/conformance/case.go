@@ -74,11 +74,7 @@ type HandlerSpec struct {
 	React *string `json:"react"`
 	// ReplyKeyboard: the text reply carries this keyboard, given in wire
 	// names and built with the SDK's helpers (G18).
-	ReplyKeyboard [][]struct {
-		Text         string  `json:"text"`
-		CallbackData string  `json:"callback_data"`
-		URL          *string `json:"url"`
-	} `json:"replyKeyboard"`
+	ReplyKeyboard []wireButtonsRow `json:"replyKeyboard"`
 	// RecordCallbacks registers a callback handler that records what it
 	// received (G18).
 	RecordCallbacks bool `json:"recordCallbacks"`
@@ -88,6 +84,13 @@ type HandlerSpec struct {
 		Text      string `json:"text"`
 		ShowAlert bool   `json:"showAlert"`
 	} `json:"answerCallback"`
+	// EditCallback registers a callback handler that edits the tapped
+	// message once per tap (G18): the text and the keyboard with Text, only
+	// the keyboard without it. No Keyboard removes it.
+	EditCallback *struct {
+		Text     *string          `json:"text"`
+		Keyboard []wireButtonsRow `json:"keyboard"`
+	} `json:"editCallback"`
 }
 
 type Assertions struct {
@@ -203,4 +206,11 @@ func LoadCases(dir string) ([]Case, error) {
 		cases = append(cases, c)
 	}
 	return cases, nil
+}
+
+// wireButtonsRow is one row of a keyboard as a case gives it, in wire names.
+type wireButtonsRow []struct {
+	Text         string  `json:"text"`
+	CallbackData string  `json:"callback_data"`
+	URL          *string `json:"url"`
 }
