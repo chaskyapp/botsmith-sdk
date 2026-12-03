@@ -1,0 +1,209 @@
+{
+  "id": "g18-answer-callback-query-once-and-already-answered-is-not-retried",
+  "contractVersion": "1.0",
+  "guarantee": "G18",
+  "title": "answerCallbackQuery goes out once per tap, and CALLBACK_QUERY_ALREADY_ANSWERED reaches the author without a retry",
+  "why": "A tap can be answered once: the server keeps the answer for 15 minutes and refuses a second one with 400 CALLBACK_QUERY_ALREADY_ANSWERED. That is a business error of that tap, not a transient failure: retrying it only repeats the refusal and spends the bot's quota. An SDK that answers on its own as well as through the author's handler, or that retries the refusal, turns every tap into two or more requests and one error the author did not cause. show_alert is sent only when it is true, never as a null.",
+  "bot": {
+    "transport": "polling",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "answerCallback": {
+        "text": "Votaste sí"
+      }
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "callback_query": {
+                "id": "cq-0042",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "message": {
+                  "message_id": "r4",
+                  "from": {
+                    "id": "bot:b1",
+                    "name": "pepi",
+                    "is_bot": true
+                  },
+                  "chat": {
+                    "id": "c-group",
+                    "type": "group",
+                    "title": "Grupo Test"
+                  },
+                  "date": 1795800091,
+                  "text": "¿Almorzamos a la una?",
+                  "reply_markup": {
+                    "inline_keyboard": [
+                      [
+                        {
+                          "text": "Sí",
+                          "callback_data": "vote:yes"
+                        },
+                        {
+                          "text": "No",
+                          "callback_data": "vote:no:0123456789abcdef0123456789abcdef0123456789abcdef01234567"
+                        }
+                      ],
+                      [
+                        {
+                          "text": "Ver resultados",
+                          "url": "https://chasky.io/polls/1"
+                        }
+                      ]
+                    ]
+                  }
+                },
+                "data": "vote:yes"
+              }
+            },
+            {
+              "update_id": 6,
+              "callback_query": {
+                "id": "cq-0043",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "message": {
+                  "message_id": "r4",
+                  "from": {
+                    "id": "bot:b1",
+                    "name": "pepi",
+                    "is_bot": true
+                  },
+                  "chat": {
+                    "id": "c-group",
+                    "type": "group",
+                    "title": "Grupo Test"
+                  },
+                  "date": 1795800091,
+                  "text": "¿Almorzamos a la una?",
+                  "reply_markup": {
+                    "inline_keyboard": [
+                      [
+                        {
+                          "text": "Sí",
+                          "callback_data": "vote:yes"
+                        },
+                        {
+                          "text": "No",
+                          "callback_data": "vote:no:0123456789abcdef0123456789abcdef0123456789abcdef01234567"
+                        }
+                      ],
+                      [
+                        {
+                          "text": "Ver resultados",
+                          "url": "https://chasky.io/polls/1"
+                        }
+                      ]
+                    ]
+                  }
+                },
+                "data": "vote:yes"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/answerCallbackQuery",
+        "body": {
+          "callback_query_id": "cq-0042",
+          "text": "Votaste sí",
+          "show_alert": "$absent"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": true
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/answerCallbackQuery",
+        "body": {
+          "callback_query_id": "cq-0043",
+          "text": "Votaste sí",
+          "show_alert": "$absent"
+        }
+      },
+      "respond": {
+        "status": 400,
+        "body": {
+          "ok": false,
+          "error_code": 400,
+          "description": "CALLBACK_QUERY_ALREADY_ANSWERED"
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 7
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "handlerRuns": [
+      {
+        "updateId": 5,
+        "times": 1
+      },
+      {
+        "updateId": 6,
+        "times": 1
+      }
+    ],
+    "errorsReported": [
+      {
+        "code": 400,
+        "contains": "CALLBACK_QUERY_ALREADY_ANSWERED"
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

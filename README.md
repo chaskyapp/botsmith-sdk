@@ -1,6 +1,6 @@
 # botsmith-sdk — Client SDKs for the Chasky Bot API
 
-**Status: implemented in TypeScript, Go and Python — 37/37 conformance each.**
+**Status: implemented in TypeScript, Go and Python — 42/42 conformance each.**
 
 Monorepo for the SDKs a bot author installs to talk to the Chasky Bot API —
 filling the role `telegraf` and `python-telegram-bot` fill for Telegram.
@@ -13,9 +13,9 @@ decisions that belong to each bot author.
 
 | Delivery | Language | Package | Status |
 |---|---|---|---|
-| 1 | TypeScript | `@chasky/botsmith-sdk` | [`js/`](js/) — 37/37 conformance |
-| 2 | Go | `.../botsmith-sdk/go` | [`go/`](go/) — 37/37 conformance |
-| 3 | Python | `chasky-botsmith-sdk` | [`python/`](python/) — 37/37 conformance |
+| 1 | TypeScript | `@chasky/botsmith-sdk` | [`js/`](js/) — 42/42 conformance |
+| 2 | Go | `.../botsmith-sdk/go` | [`go/`](go/) — 42/42 conformance |
+| 3 | Python | `chasky-botsmith-sdk` | [`python/`](python/) — 42/42 conformance |
 
 ## Administration is a separate package, on purpose
 
@@ -77,7 +77,7 @@ webhooks **did** move and are about to be suspended, so the error carries them
 back: rebind them to a live key, then reactivate them. Details in §2.3 of the
 [contract](docs/00-spec.md).
 
-All three pass the same 37 cases. The order was TypeScript → Go → Python, for
+All three pass the same 42 cases. The order was TypeScript → Go → Python, for
 the reason in §5 of the contract: **a conformance suite proves nothing with a
 single consumer**, and Go was the cheapest second port because the team already
 writes it.

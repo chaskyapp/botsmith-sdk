@@ -597,9 +597,14 @@ interface Chat       { id: ChatID; type: string; title?: string }   // type: "pr
 interface Mention    { userId: UserID; name: string }               // people only
 interface BotMessage { messageId: MessageID; from: BotUser; chat: Chat; date: Date; text: string;
                        mentions?: Mention[]; mentioned?: boolean;   // mentioned: THIS bot
-                       replyToMessage?: { messageId: MessageID; from: BotUser; text: string } }
+                       replyToMessage?: { messageId: MessageID; from: BotUser; text: string };
+                       replyMarkup?: InlineKeyboardMarkup }        // only the bot's own messages
+interface InlineKeyboardButton { text: string; callbackData?: string; url?: string }  // exactly one of the two
+interface InlineKeyboardMarkup { inlineKeyboard: InlineKeyboardButton[][] }
+interface CallbackQuery { id: string; from: BotUser; message?: BotMessage; data: string }
 interface Update     { updateId: UpdateID; message?: BotMessage;
                        myChatMember?: ChatMemberUpdated;            // added, modes changed, left
+                       callbackQuery?: CallbackQuery;               // a tap on a callback button (G18)
                        raw: Record<string, unknown> }               // every kind arrives (G10)
 interface ChatMemberUpdated { chat: Chat; from: BotUser; date: Date;
                               oldState: ChatMemberState; newState: ChatMemberState }
@@ -784,6 +789,26 @@ to read in full before writing a bot.
   that code, before any request. `""` removes the bot's reaction. The call is
   idempotent, so the runtime's shortcut retries it like any transient
   failure. (`g17` pair)
+- **G18 — Inline keyboards travel in Telegram's names, and a tap is answered
+  once.** A keyboard leaves as `reply_markup: {"inline_keyboard": [[...]]}`
+  with `callback_data` and `url`, never the SDK's own field names, and each
+  button carries only the one of the two it uses: never an empty or `null`
+  other (M1). `sendDocument` carries it as a text field holding that JSON
+  object, as with `mentions`. A keyboard the server would answer 400 to is
+  refused locally, before any request, with a usage error naming the server's
+  code: `REPLY_MARKUP_INVALID` for the shape (1 to 10 rows, 1 to 8 buttons a
+  row, 50 in all, 1 to 64 characters of text after trimming spaces, exactly
+  one of `callback_data` and `url`), `CALLBACK_DATA_TOO_LONG` for data over 64
+  **bytes**, `BUTTON_URL_INVALID` for a url that is not absolute `https` with
+  a host and no credentials, up to 2048 bytes. A tap arrives as an update with
+  `callback_query` and no `message`, and reaches the callback handler with its
+  `data`, `from` and the `message` tapped, `reply_markup` included; the text
+  and command handlers never see it. The runtime never answers a tap on its
+  own: the author answers it once with `answerCallbackQuery`. A second answer
+  is `400 CALLBACK_QUERY_ALREADY_ANSWERED`, a business error of that tap that
+  is reported and never retried; a transient failure of the answer is
+  retried like any other. Editing a keyboard (`editMessageText`,
+  `editMessageReplyMarkup`) is not in this guarantee yet. (`g18` quartet)
 
 #### Administration (M1–M6)
 

@@ -1,0 +1,151 @@
+{
+  "id": "g18-callback-query-reaches-its-handler",
+  "contractVersion": "1.0",
+  "guarantee": "G18",
+  "title": "A tap arrives as callback_query at the callback handler, with its data, who tapped and the message tapped",
+  "why": "A tap is not a message: the update carries callback_query and no message at all, so an SDK that only looks at update.message drops every tap and the buttons do nothing. The handler needs the three things a bot decides with: data (which button, as the string the bot put there), from (who tapped, to answer them or count their vote once) and message (which message, with the keyboard as it was when tapped, to edit it later). The tapped message is not new text either: the text handler must not run on it, or a bot that echoes would answer its own poll.",
+  "bot": {
+    "transport": "polling",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "reply",
+      "recordCallbacks": true
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "callback_query": {
+                "id": "cq-0042",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "message": {
+                  "message_id": "r4",
+                  "from": {
+                    "id": "bot:b1",
+                    "name": "pepi",
+                    "is_bot": true
+                  },
+                  "chat": {
+                    "id": "c-group",
+                    "type": "group",
+                    "title": "Grupo Test"
+                  },
+                  "date": 1795800091,
+                  "text": "¿Almorzamos a la una?",
+                  "reply_markup": {
+                    "inline_keyboard": [
+                      [
+                        {
+                          "text": "Sí",
+                          "callback_data": "vote:yes"
+                        },
+                        {
+                          "text": "No",
+                          "callback_data": "vote:no:0123456789abcdef0123456789abcdef0123456789abcdef01234567"
+                        }
+                      ],
+                      [
+                        {
+                          "text": "Ver resultados",
+                          "url": "https://chasky.io/polls/1"
+                        }
+                      ]
+                    ]
+                  }
+                },
+                "data": "vote:yes"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": [],
+    "handlerRuns": [
+      {
+        "updateId": 5,
+        "times": 1
+      }
+    ],
+    "callbacksSeen": [
+      {
+        "updateId": 5,
+        "id": "cq-0042",
+        "data": "vote:yes",
+        "from": {
+          "id": "u1",
+          "name": "Ana",
+          "is_bot": false
+        },
+        "message": {
+          "message_id": "r4",
+          "chat_id": "c-group",
+          "text": "¿Almorzamos a la una?",
+          "reply_markup": {
+            "inline_keyboard": [
+              [
+                {
+                  "text": "Sí",
+                  "callback_data": "vote:yes"
+                },
+                {
+                  "text": "No",
+                  "callback_data": "vote:no:0123456789abcdef0123456789abcdef0123456789abcdef01234567"
+                }
+              ],
+              [
+                {
+                  "text": "Ver resultados",
+                  "url": "https://chasky.io/polls/1"
+                }
+              ]
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

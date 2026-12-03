@@ -141,6 +141,9 @@ function. The vocabulary is deliberately tiny; grow it only when a case needs it
 | `commands` | `{ "<name>": "<reply text>" }`: registers each name as a command whose handler replies with that text. Text that is not a command for this bot reaches the text handler as usual (G13) |
 | `readHistory` | `{ "limit": N }`: on each text, the handler reads the chat's whole history with the SDK's page iterator, pages of `N`, and records every message id it yielded, for `assert.historySeen` (G16) |
 | `react` | on each text, the handler reacts to that message with this string through the SDK's reaction shortcut, exactly as an author would write it: an emoji or a key (G17) |
+| `replyKeyboard` | rows of buttons in wire names, `[[{ "text", "callback_data" } \| { "text", "url" }]]`: the text reply carries this keyboard, built with the SDK's keyboard helpers exactly as an author would. A keyboard the SDK refuses fails the handler before any request (G18) |
+| `recordCallbacks` | registers a callback handler that records each tap it received, for `assert.callbacksSeen` (G18) |
+| `answerCallback` | `{ "text"?, "showAlert"? }`: registers a callback handler that answers each tap once, with the SDK's answer shortcut (G18) |
 
 The handler sees **every** update, including kinds the SDK has no type for
 (G10): each adapter counts runs in the SDK's catch-all hook, not in its text
@@ -174,6 +177,7 @@ Everything that is not an observed request.
 | `stoppedWithinMs` | `stop()` returned within this many milliseconds (G8) |
 | `attachmentsSeen` | every run of the attachment handler, in order, compared **exactly**: `[{ "updateId", "text", "caption", "attachmentsTruncated", "attachments": [...] }]` (G14) |
 | `historySeen` | every history read, in order, compared **exactly**: `[{ "updateId", "messageIds": [...] }]`, the ids as the iterator yielded them, newest first. A repeated or a missing id is the difference (G16) |
+| `callbacksSeen` | every run of the callback handler, in order, compared **exactly**: `[{ "updateId", "id", "data", "from": { "id", "name", "is_bot" }, "message": { "message_id", "chat_id", "text", "reply_markup" } }]`. `is_bot` is `false` when absent, `message` and `reply_markup` are `null` when the tap carried none, and `reply_markup` is in wire names with only the field each button uses (G18) |
 
 `attachmentsSeen` is the one assertion that reads typed fields, so its shape is
 fixed by the runner, not by the SDK: each adapter translates what its handler

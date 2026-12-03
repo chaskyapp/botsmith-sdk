@@ -42,9 +42,14 @@ Go ships second.
 | `g16-history-pages-until-has-more-is-false` | A short page is not the end of the history; only `has_more` is |
 | `g17-reaction-travels-as-its-code-point-key` | A raw emoji is a 400; a split surrogate pair is a broken reaction |
 | `g17-malformed-reaction-key-is-rejected-without-a-request` | A lower-case key read as text would react with the characters `0x1f44d` |
+| `g18-reply-markup-travels-in-telegram-names` | A keyboard under the SDK's own names reaches a server that ignores it: the message goes out without buttons |
+| `g18-keyboard-out-of-bounds-is-rejected-without-a-request` | callback_data is counted in bytes; a refused keyboard must not cost a request |
+| `g18-callback-query-reaches-its-handler` | A tap carries no message: an SDK that only reads update.message drops every tap |
+| `g18-answer-callback-query-once-and-already-answered-is-not-retried` | A tap is answered once; retrying the refusal only spends quota |
 
 The three `g7-*` cases, the two `g4-*` cases, the two `g11-*` cases and the
-two `g17-*` cases are **pairs on purpose**. A single
+two `g17-*` cases are **pairs on purpose**, and so are the first two `g18-*`
+cases: 64 bytes of callback_data go out, 65 are refused. A single
 case can be satisfied by an SDK that is wrong in the opposite direction — one that
 retries everything passes `g7-500`, one that stops on everything passes `g7-401`.
 The pair is what pins the boundary.
