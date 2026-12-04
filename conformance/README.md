@@ -50,12 +50,20 @@ Go ships second.
 | `g18-edit-reply-markup-travels-in-telegram-names` | Changing only the buttons must not resend the text nor mark the message as edited |
 | `g18-edit-without-reply-markup-removes-the-keyboard` | A null or an empty keyboard is a 400; the only removal is the missing field |
 | `g18-message-not-changed-is-not-retried` | An edit that changes nothing is refused for good; retrying it only spends the chat's quota |
+| `g19-set-my-commands-travels-in-snake-case-without-nulls` | A `null` or a `languageCode` is a 400: the menu is never declared |
+| `g19-get-my-commands-reads-the-list-in-order` | The order is what people see; an empty menu is a list, not a crash |
+| `g19-empty-list-is-sent-and-clears-the-menu` | An empty list dropped like an unset optional is a 400, and the old menu stays |
+| `g19-commands-at-the-bounds-go-out` | 256 emoji are 256 characters, and 32 768 bytes are counted after trimming |
+| `g19-commands-out-of-bounds-are-rejected-without-a-request` | A list the server refuses costs no request; a name is refused, never fixed |
+| `g19-commands-invalid-is-not-retried` | A refused list is refused for good; retrying only spends quota |
+| `g19-429-on-set-my-commands-waits-retry-after` | Menu changes have their own quota; resending before `retry_after` earns another 429 |
 
 The three `g7-*` cases, the two `g4-*` cases, the two `g11-*` cases and the
 two `g17-*` cases are **pairs on purpose**, and so are the first two `g18-*`
-cases (64 bytes of callback_data go out, 65 are refused) and the two
+cases (64 bytes of callback_data go out, 65 are refused), the two
 `g18-edit-*-reply-markup-*` cases (a keyboard goes out, no keyboard is no
-field). A single case can be satisfied by an SDK that is wrong in the opposite direction — one that
+field) and the two `g19-commands-*-bounds-*` cases (every limit goes out,
+one past it is refused). A single case can be satisfied by an SDK that is wrong in the opposite direction — one that
 retries everything passes `g7-500`, one that stops on everything passes `g7-401`.
 The pair is what pins the boundary.
 

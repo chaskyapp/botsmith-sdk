@@ -1,0 +1,167 @@
+{
+  "id": "g19-set-my-commands-travels-in-snake-case-without-nulls",
+  "contractVersion": "1.0",
+  "guarantee": "G19",
+  "title": "setMyCommands sends commands, scope and language_code in the server's names, and leaves out what the author did not set",
+  "why": "The server's decoder rejects a null even where a field is optional, and it rejects an unknown field. An SDK that sent `languageCode`, or `scope: null` because the author left it unset, would turn every menu declaration into a 400 and the app would never show the menu. An empty language_code is the default and goes out as no field at all, like any other unset optional (M1).",
+  "bot": {
+    "transport": "polling",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "myCommands": [
+        {
+          "method": "setMyCommands",
+          "commands": [
+            {
+              "command": "menu",
+              "description": "The usual buttons"
+            },
+            {
+              "command": "puesto",
+              "description": "What is at a stall · /puesto A12"
+            }
+          ]
+        },
+        {
+          "method": "setMyCommands",
+          "commands": [
+            {
+              "command": "menu",
+              "description": "The usual buttons"
+            },
+            {
+              "command": "puesto",
+              "description": "What is at a stall · /puesto A12"
+            }
+          ],
+          "scope": {
+            "type": "default"
+          },
+          "language_code": ""
+        }
+      ]
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "c-private",
+                  "type": "private"
+                },
+                "date": 1795800089,
+                "text": "/menu"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/setMyCommands",
+        "body": {
+          "commands": [
+            {
+              "command": "menu",
+              "description": "The usual buttons"
+            },
+            {
+              "command": "puesto",
+              "description": "What is at a stall · /puesto A12"
+            }
+          ],
+          "scope": "$absent",
+          "language_code": "$absent",
+          "languageCode": "$absent"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": true
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/setMyCommands",
+        "body": {
+          "commands": [
+            {
+              "command": "menu",
+              "description": "The usual buttons"
+            },
+            {
+              "command": "puesto",
+              "description": "What is at a stall · /puesto A12"
+            }
+          ],
+          "scope": {
+            "type": "default"
+          },
+          "language_code": "$absent",
+          "languageCode": "$absent"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": true
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": []
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

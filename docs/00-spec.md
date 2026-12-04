@@ -62,6 +62,9 @@ POST <base>/bot<TOKEN>/getUpdates
 POST <base>/bot<TOKEN>/sendMessage
 POST <base>/bot<TOKEN>/sendChatAction
 POST <base>/bot<TOKEN>/getWebhookInfo
+POST <base>/bot<TOKEN>/setMyCommands
+POST <base>/bot<TOKEN>/getMyCommands
+POST <base>/bot<TOKEN>/deleteMyCommands
 ```
 
 The token travels **in the path** and is the **only** credential. These routes
@@ -820,6 +823,31 @@ to read in full before writing a bot.
   reported and never retried. A transient failure of an edit is retried like
   any other, so a `MESSAGE_NOT_CHANGED` right after one can mean the first
   attempt landed. (`g18`, eight cases)
+- **G19 — The command menu travels in Telegram's names, and a list the
+  server would refuse costs no request.** `setMyCommands` sends `commands`, a
+  list of `{command, description}` in the order people see it, and replaces
+  the menu before it; `getMyCommands` reads it back in that order, an absent
+  or malformed result being an empty menu; `deleteMyCommands` clears it. The
+  three also take `scope` and `language_code`, which the server reserves:
+  only `{"type": "default"}` and an empty language are accepted today, and
+  the SDK refuses anything else locally with `SCOPE_NOT_SUPPORTED` or
+  `LANGUAGE_CODE_NOT_SUPPORTED` instead of dropping it, so the bot never
+  believes it declared a per-language list when it replaced the general one.
+  Unset, they are left out, never sent as `null` (M1). `commands` is always
+  sent, also when empty: `[]` clears the menu, while an absent list is a 400.
+  A list is refused before any request, in the server's order and with its
+  code: `COMMANDS_INVALID` for more than 100 commands, a description that has
+  a control character or is not 1 to 256 characters (code points, after
+  trimming spaces), or more than 32 768 bytes of names and trimmed
+  descriptions in all; `COMMAND_NAME_INVALID` for a name outside
+  `^[a-z0-9_]{1,32}$`, which is refused and never normalised; and
+  `COMMAND_DUPLICATED`. A `400` from these methods is a business error,
+  reported and never retried. A transient failure, a `429` from the menu's
+  own quota included, is retried by the runtime's methods, waiting
+  `retry_after`: the call replaces the whole list, so resending it is always
+  safe. The menu only helps people type: a chosen command reaches the bot as
+  a plain text message, and the list is not derived from the handlers
+  registered with `command()`. (`g19`, seven cases)
 
 #### Administration (M1–M6)
 
