@@ -344,3 +344,21 @@ func (m *wireMessage) toMessage() *Message {
 	out.ReplyMarkup = m.ReplyMarkup.toMarkup()
 	return out
 }
+
+// BotCommand is a command the app offers in the bot's menu, when someone types
+// "/" or taps Menu (G19). It only helps people write it: the bot still
+// receives a plain text message, "/command" and whatever follows, and has to
+// handle any other text too.
+type BotCommand struct {
+	// Command is 1 to 32 of a-z, 0-9 and _, without the slash.
+	Command string
+	// Description is 1 to 256 characters on one line, counted after trimming
+	// spaces.
+	Description string
+}
+
+// BotCommandScope says which chats a list applies to. Reserved: only
+// {Type: "default"} today.
+type BotCommandScope struct {
+	Type string
+}

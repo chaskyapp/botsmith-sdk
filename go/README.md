@@ -33,6 +33,36 @@ developer runs. Same cases, same verdicts, different shape.
 makes one expectation impossible, and requires the runner to notice. A runner
 that has never failed a case is not a tested runner.
 
+## Command menu
+
+The menu the app shows when someone types `/` or taps Menu is declared with
+three methods (G19), on the `Bot` (retrying the transient, a 429 waits
+`retry_after`) or on the `Client` (one attempt, never retried):
+
+```go
+err := bot.SetMyCommands(ctx, chaskybot.SetMyCommandsParams{
+	Commands: []chaskybot.BotCommand{
+		{Command: "menu", Description: "The usual buttons"},
+		{Command: "puesto", Description: "What is at a stall · /puesto A12"},
+	},
+})
+commands, err := bot.GetMyCommands(ctx, chaskybot.MyCommandsParams{}) // in order
+err = bot.DeleteMyCommands(ctx, chaskybot.MyCommandsParams{})
+```
+
+- The list replaces the whole menu; an empty one clears it. Sending the list the
+  server already has changes nothing and spends no quota, so declaring it on every
+  start is fine. A change has its own quota: six in a row, then one every ten seconds.
+- The menu only helps people write the command: the bot still receives plain text
+  and has to handle any other text too. It does not come from `bot.Command`.
+- Checked before any request, as a `*UsageError` whose message starts with the
+  server's code: `COMMANDS_INVALID` (more than 100, a description empty after
+  trimming, over 256 characters or with a control character, over 32 KB in all),
+  `COMMAND_NAME_INVALID` (a name outside `^[a-z0-9_]{1,32}$`, never normalised) and
+  `COMMAND_DUPLICATED`. `Scope` (only `{Type: "default"}`) and `LanguageCode`
+  (only `""`) are reserved; anything else is `SCOPE_NOT_SUPPORTED` or
+  `LANGUAGE_CODE_NOT_SUPPORTED`.
+
 ## Shape
 
 The guarantees are identical to the TypeScript SDK; the shape is Go's.
@@ -48,6 +78,7 @@ The guarantees are identical to the TypeScript SDK; the shape is Go's.
 | Send a file | `ctx.replyWithDocument(fileFromPath(p))` | `e.ReplyDocument(ctx, file, DocumentOptions{})` |
 | Read history | `for await (const page of ctx.history())` | `pager := e.History(0)`, then `for pager.Next(ctx) { pager.Page() }` and `pager.Err()` |
 | React | `ctx.react("👍")` | `e.React(ctx, "👍")` |
+| Command menu | `bot.setMyCommands([...])` | `bot.SetMyCommands(ctx, SetMyCommandsParams{Commands: c})` |
 | Reply with mentions | `ctx.reply(text, { mentions })` | `e.ReplyWith(ctx, text, ReplyOptions{Mentions: m})` |
 | Entry point | `await bot.start()` | `bot.Run(ctx)` blocks |
 

@@ -266,6 +266,33 @@ func (b *Bot) HandleUpdate(h func(ctx context.Context, u *Update) error) *Bot {
 	return b
 }
 
+// SetMyCommands replaces the bot's command menu with the client's
+// SetMyCommands, retrying the transient (a 429 waits retry_after, a 5xx, the
+// network). The list replaces the whole menu and an identical list changes
+// nothing, so resending it is always safe. A 400 is returned at once (G19).
+func (b *Bot) SetMyCommands(ctx context.Context, p SetMyCommandsParams) error {
+	_, err := retry(ctx, func() (struct{}, error) {
+		return struct{}{}, b.client.SetMyCommands(ctx, p)
+	}, b.attempts, b.emitError)
+	return err
+}
+
+// GetMyCommands reads the menu as the server has it, in order. Retried like
+// SetMyCommands (G19).
+func (b *Bot) GetMyCommands(ctx context.Context, p MyCommandsParams) ([]BotCommand, error) {
+	return retry(ctx, func() ([]BotCommand, error) {
+		return b.client.GetMyCommands(ctx, p)
+	}, b.attempts, b.emitError)
+}
+
+// DeleteMyCommands clears the menu. Retried like SetMyCommands (G19).
+func (b *Bot) DeleteMyCommands(ctx context.Context, p MyCommandsParams) error {
+	_, err := retry(ctx, func() (struct{}, error) {
+		return struct{}{}, b.client.DeleteMyCommands(ctx, p)
+	}, b.attempts, b.emitError)
+	return err
+}
+
 func (b *Bot) OnError(fn func(error)) *Bot {
 	b.mu.Lock()
 	defer b.mu.Unlock()

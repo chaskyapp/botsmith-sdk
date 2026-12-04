@@ -49,6 +49,13 @@ type CallbackRecorder interface {
 	CallbacksSeen() []any
 }
 
+// CommandRecorder is implemented by a bot that reads the command menu: every
+// list GetMyCommands returned, in order, in wire names (SCHEMA.md,
+// commandsSeen).
+type CommandRecorder interface {
+	CommandsSeen() []any
+}
+
 type BotOptions struct {
 	BaseURL        string
 	Token          string

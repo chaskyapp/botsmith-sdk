@@ -27,6 +27,7 @@ type sdkBot struct {
 	seen          []any
 	history       []any
 	callbacks     []any
+	commands      []any
 	scratch       string
 }
 
@@ -106,6 +107,13 @@ func NewSDKBot(opts BotOptions) BotUnderTest {
 		if spec.React != nil {
 			if err := e.React(ctx, *spec.React); err != nil {
 				return err
+			}
+		}
+		for _, call := range spec.MyCommands {
+			// Each call on its own: a refused one is reported and the next
+			// still runs.
+			if err := s.callMyCommands(ctx, bot, call); err != nil {
+				s.recordError(err)
 			}
 		}
 		if spec.Kind == "noop" {
@@ -308,6 +316,44 @@ func (s *sdkBot) HistorySeen() []any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]any{}, s.history...)
+}
+
+func (s *sdkBot) CommandsSeen() []any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]any{}, s.commands...)
+}
+
+// callMyCommands goes through the bot's methods, which retry the transient, as
+// an author would (G19).
+func (s *sdkBot) callMyCommands(ctx context.Context, bot *chaskybot.Bot, call MyCommandsCall) error {
+	var scope *chaskybot.BotCommandScope
+	if call.Scope != nil {
+		scope = &chaskybot.BotCommandScope{Type: call.Scope.Type}
+	}
+	switch call.Method {
+	case "setMyCommands":
+		commands := make([]chaskybot.BotCommand, len(call.Commands))
+		for i, c := range call.Commands {
+			commands[i] = chaskybot.BotCommand{Command: c.Command, Description: c.Description}
+		}
+		return bot.SetMyCommands(ctx, chaskybot.SetMyCommandsParams{Commands: commands, Scope: scope, LanguageCode: call.LanguageCode})
+	case "getMyCommands":
+		commands, err := bot.GetMyCommands(ctx, chaskybot.MyCommandsParams{Scope: scope, LanguageCode: call.LanguageCode})
+		if err != nil {
+			return err
+		}
+		wire := make([]any, len(commands))
+		for i, c := range commands {
+			wire[i] = map[string]any{"command": c.Command, "description": c.Description}
+		}
+		s.mu.Lock()
+		s.commands = append(s.commands, wire)
+		s.mu.Unlock()
+		return nil
+	default:
+		return bot.DeleteMyCommands(ctx, chaskybot.MyCommandsParams{Scope: scope, LanguageCode: call.LanguageCode})
+	}
 }
 
 func (s *sdkBot) CallbacksSeen() []any {

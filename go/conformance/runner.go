@@ -78,6 +78,7 @@ func RunCase(c Case, factory Factory) []Failure {
 	failures = append(failures, checkAttachmentsSeen(c, bot, fake.BaseURL())...)
 	failures = append(failures, checkHistorySeen(c, bot)...)
 	failures = append(failures, checkCallbacksSeen(c, bot)...)
+	failures = append(failures, checkCommandsSeen(c, bot)...)
 	return failures
 }
 
@@ -98,6 +99,25 @@ func checkCallbacksSeen(c Case, bot BotUnderTest) []Failure {
 		return nil
 	}
 	return []Failure{{Where: "assert.callbacksSeen", Detail: fmt.Sprintf("expected %s, got %s", want, got)}}
+}
+
+// checkCommandsSeen compares exactly and in order: a reordered, dropped or
+// renamed command is the defect this assertion exists to catch (G19).
+func checkCommandsSeen(c Case, bot BotUnderTest) []Failure {
+	if c.Assert.CommandsSeen == nil {
+		return nil
+	}
+	actual := []any{}
+	if recorder, ok := bot.(CommandRecorder); ok {
+		actual = recorder.CommandsSeen()
+	}
+	want := canonicalJSON(c.Assert.CommandsSeen)
+	encoded, _ := json.Marshal(actual)
+	got := canonicalJSON(encoded)
+	if want == got {
+		return nil
+	}
+	return []Failure{{Where: "assert.commandsSeen", Detail: fmt.Sprintf("expected %s, got %s", want, got)}}
 }
 
 // checkAttachmentsSeen compares exactly, not partially: a field the SDK dropped
