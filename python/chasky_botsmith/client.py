@@ -5,11 +5,12 @@ from __future__ import annotations
 import ipaddress
 import json
 from contextlib import asynccontextmanager
-from typing import Any, AsyncIterator, Callable, Mapping
+from typing import Any, AsyncIterator, Callable, Mapping, Sequence
 from urllib.parse import urlparse
 
 import httpx
 
+from .commands import command_context_body, validate_command_context, validate_commands
 from .errors import APIError, DownloadError, TransportError, UsageError
 from .files import MAX_DOCUMENT_BYTES, InputFile, mentions_field, multipart_body
 from .keyboard import validate_keyboard
@@ -17,6 +18,8 @@ from .reactions import reaction_key
 from .redact import redact_exception
 from .types import (
     Attachment,
+    BotCommand,
+    BotCommandScope,
     BotIdentity,
     BotMessage,
     ChatAction,
@@ -356,6 +359,61 @@ class Client:
         if show_alert:
             body["show_alert"] = True
         await self._call("answerCallbackQuery", body)
+        return True
+
+    async def set_my_commands(
+        self,
+        commands: Sequence[BotCommand],
+        *,
+        scope: BotCommandScope | None = None,
+        language_code: str | None = None,
+    ) -> bool:
+        """Replace the bot's command menu (G19).
+
+        The list is checked here first and refused, before any request, when
+        the server would refuse it (``validate_commands``). ``[]`` clears the
+        menu, like ``delete_my_commands``. Descriptions travel as written.
+
+        Sending the list the server already has changes nothing and spends no
+        quota, so a bot can declare its menu on every start. A change has its
+        own quota (six in a row, then one every ten seconds); a 429 is raised
+        here and retried by ``Bot.set_my_commands``.
+        """
+        validate_command_context(scope, language_code)
+        validate_commands(commands)
+        # Always present, also when empty: an absent list is a 400, only [] clears.
+        body: dict[str, Any] = {
+            "commands": [{"command": c.command, "description": c.description} for c in commands],
+            **command_context_body(scope, language_code),
+        }
+        await self._call("setMyCommands", body)
+        return True
+
+    async def get_my_commands(
+        self, *, scope: BotCommandScope | None = None, language_code: str | None = None
+    ) -> list[BotCommand]:
+        """The bot's command menu in its declared order, or ``[]`` when it has none (G19)."""
+        validate_command_context(scope, language_code)
+        raw = await self._call("getMyCommands", command_context_body(scope, language_code))
+        # A missing or malformed result is no menu, never a crash.
+        if not isinstance(raw, list):
+            return []
+        return [
+            BotCommand(
+                command=item["command"] if isinstance(item, dict) and isinstance(item.get("command"), str) else "",
+                description=(
+                    item["description"] if isinstance(item, dict) and isinstance(item.get("description"), str) else ""
+                ),
+            )
+            for item in raw
+        ]
+
+    async def delete_my_commands(
+        self, *, scope: BotCommandScope | None = None, language_code: str | None = None
+    ) -> bool:
+        """Clear the bot's command menu. Clearing one it does not have changes nothing (G19)."""
+        validate_command_context(scope, language_code)
+        await self._call("deleteMyCommands", command_context_body(scope, language_code))
         return True
 
     async def get_webhook_info(self) -> WebhookInfo:

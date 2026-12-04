@@ -140,6 +140,7 @@ async def run_case(
         failures.extend(_check_attachments_seen(case, bot, base_url))
         failures.extend(_check_history_seen(case, bot))
         failures.extend(_check_callbacks_seen(case, bot))
+        failures.extend(_check_commands_seen(case, bot))
     return failures
 
 
@@ -177,6 +178,18 @@ def _check_callbacks_seen(case: dict[str, Any], bot: BotUnderTest) -> list[Failu
     if expected == actual:
         return []
     return [Failure("assert.callbacksSeen", f"expected {expected}, got {actual}")]
+
+
+def _check_commands_seen(case: dict[str, Any], bot: BotUnderTest) -> list[Failure]:
+    """Exact, in order: a reordered, dropped or renamed command is the defect (G19)."""
+    want = case.get("assert", {}).get("commandsSeen")
+    if want is None:
+        return []
+    expected = _canonical(want)
+    actual = _canonical(getattr(bot, "commands_seen", []))
+    if expected == actual:
+        return []
+    return [Failure("assert.commandsSeen", f"expected {expected}, got {actual}")]
 
 
 def _canonical(value: Any) -> str:

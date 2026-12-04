@@ -82,6 +82,20 @@ MESSAGE_NOT_CHANGED = "MESSAGE_NOT_CHANGED"
 #: 400 from edit_message_text: the message has attachments. Never retried
 #: (G18).
 MESSAGE_CANT_BE_EDITED = "MESSAGE_CANT_BE_EDITED"
+#: 400 from set_my_commands: the list's shape, a description or its size is
+#: outside the server's limits. Refused locally too, never retried (G19).
+COMMANDS_INVALID = "COMMANDS_INVALID"
+#: 400 from set_my_commands: a name outside ``[a-z0-9_]{1,32}``. Refused
+#: locally too (G19).
+COMMAND_NAME_INVALID = "COMMAND_NAME_INVALID"
+#: 400 from set_my_commands: a name used twice. Refused locally too (G19).
+COMMAND_DUPLICATED = "COMMAND_DUPLICATED"
+#: 400 from the three command methods: a scope other than default. Refused
+#: locally too (G19).
+SCOPE_NOT_SUPPORTED = "SCOPE_NOT_SUPPORTED"
+#: 400 from the three command methods: a language_code other than empty.
+#: Refused locally too (G19).
+LANGUAGE_CODE_NOT_SUPPORTED = "LANGUAGE_CODE_NOT_SUPPORTED"
 
 ErrorClass = Literal["terminal", "business", "transient"]
 ErrorSource = Literal["poll", "call"]

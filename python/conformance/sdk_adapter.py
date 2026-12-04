@@ -13,6 +13,8 @@ from chasky_botsmith import (
     APIError,
     Attachment,
     Bot,
+    BotCommand,
+    BotCommandScope,
     BotMessage,
     CallbackEvent,
     Event,
@@ -37,6 +39,7 @@ class SDKBot:
         self.attachments_seen: list[dict[str, Any]] = []
         self.history_seen: list[dict[str, Any]] = []
         self.callbacks_seen: list[dict[str, Any]] = []
+        self.commands_seen: list[list[dict[str, str]]] = []
         self._task: asyncio.Task[None] | None = None
 
         spec = options.handler
@@ -82,6 +85,12 @@ class SDKBot:
                 self.history_seen.append({"updateId": update_id, "messageIds": message_ids})
             if spec.get("react") is not None:
                 await event.react(spec["react"])
+            for call in spec.get("myCommands") or []:
+                # Each call on its own: a refused one is reported and the next still runs.
+                try:
+                    await self._call_my_commands(call)
+                except Exception as error:  # noqa: BLE001 - reported, by contract
+                    self._record(error)
             if spec.get("kind") == "noop":
                 return
             if document is not None:
@@ -159,6 +168,20 @@ class SDKBot:
             self._bot.command(name)(_replying(reply_text))
 
         self._bot.on_error(self._record)
+
+    async def _call_my_commands(self, call: dict[str, Any]) -> None:
+        """Through the bot's methods, which retry the transient, as an author would (G19)."""
+        scope = BotCommandScope(call["scope"]["type"]) if call.get("scope") else None
+        language_code = call.get("language_code")
+        method = call["method"]
+        if method == "setMyCommands":
+            commands = [BotCommand(c["command"], c["description"]) for c in call.get("commands") or []]
+            await self._bot.set_my_commands(commands, scope=scope, language_code=language_code)
+        elif method == "getMyCommands":
+            found = await self._bot.get_my_commands(scope=scope, language_code=language_code)
+            self.commands_seen.append([{"command": c.command, "description": c.description} for c in found])
+        else:
+            await self._bot.delete_my_commands(scope=scope, language_code=language_code)
 
     async def start(self) -> None:
         self._task = asyncio.create_task(self._run())
