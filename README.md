@@ -1,6 +1,6 @@
 # botsmith-sdk — Client SDKs for the Chasky Bot API
 
-**Status: implemented in TypeScript, Go and Python — 46/46 conformance each.**
+**Status: implemented in TypeScript, Go and Python — 53/53 conformance each.**
 
 Monorepo for the SDKs a bot author installs to talk to the Chasky Bot API —
 filling the role `telegraf` and `python-telegram-bot` fill for Telegram.
@@ -13,9 +13,9 @@ decisions that belong to each bot author.
 
 | Delivery | Language | Package | Status |
 |---|---|---|---|
-| 1 | TypeScript | `@chasky/botsmith-sdk` | [`js/`](js/) — 46/46 conformance |
-| 2 | Go | `.../botsmith-sdk/go` | [`go/`](go/) — 46/46 conformance |
-| 3 | Python | `chasky-botsmith-sdk` | [`python/`](python/) — 46/46 conformance |
+| 1 | TypeScript | `@chasky/botsmith-sdk` | [`js/`](js/) — 53/53 conformance |
+| 2 | Go | `.../botsmith-sdk/go` | [`go/`](go/) — 53/53 conformance |
+| 3 | Python | `chasky-botsmith-sdk` | [`python/`](python/) — 53/53 conformance |
 
 ## Administration is a separate package, on purpose
 
@@ -77,7 +77,7 @@ webhooks **did** move and are about to be suspended, so the error carries them
 back: rebind them to a live key, then reactivate them. Details in §2.3 of the
 [contract](docs/00-spec.md).
 
-All three pass the same 46 cases. The order was TypeScript → Go → Python, for
+All three pass the same 53 cases. The order was TypeScript → Go → Python, for
 the reason in §5 of the contract: **a conformance suite proves nothing with a
 single consumer**, and Go was the cheapest second port because the team already
 writes it.
@@ -94,7 +94,7 @@ case is not a tested runner.
 - **[docs/01-organization.md](docs/01-organization.md)** — how that contract
   survives three implementations without drifting: layout, what is invariant and
   what is idiomatic, conformance suite, versioning, work order.
-- **[conformance/](conformance/)** — 46 shared cases that turn the guarantees
+- **[conformance/](conformance/)** — 53 shared cases that turn the guarantees
   into failing tests. They get written **before** any SDK, and every guarantee in
   the contract has at least one.
 
@@ -124,7 +124,8 @@ could not establish.
 
 For bots in group chats — read modes, mentions, `my_chat_member` and rate
 limits — see [Groups](#groups) below; for buttons under a message, see
-[Inline keyboards](#inline-keyboards).
+[Inline keyboards](#inline-keyboards); for the menu people open with `/`, see
+[Command menu](#command-menu).
 
 ## The three things that matter most
 
@@ -389,6 +390,53 @@ message that says "tap below" and shows nothing below is a dead end.
 | 400 | `CALLBACK_QUERY_NOT_FOUND` | The tap is unknown, another bot's, or older than 15 minutes |
 | 400 | `MESSAGE_NOT_CHANGED` | The edit leaves the text and the keyboard as they were |
 | 400 | `MESSAGE_CANT_BE_EDITED` | A text edit of a message with attachments |
+
+## Command menu
+
+The app shows a bot's commands when someone types `/` in a chat with it, or
+taps «Menu». The bot declares that list with `setMyCommands`, as in Telegram;
+it is **not** derived from the handlers registered with `command()`. The menu
+only helps people type: choosing `/puesto` writes `/puesto ` in the box, and
+the bot receives a plain text message, which a command handler can take. Any
+other text still arrives (G19).
+
+`setMyCommands` replaces the whole menu, in the order people see it, and `[]`
+clears it, like `deleteMyCommands`; `getMyCommands` reads it back. Sending the
+list the server already has changes nothing and spends no quota, so a bot can
+declare its menu on every start. A change has its own quota, six in a row and
+then one every ten seconds: the bot's methods retry a `429` after
+`retry_after`, and any other transient failure, because resending the whole
+list is always safe.
+
+The server's limits: up to 100 commands; a name of 1 to 32 characters of
+`a-z`, `0-9` and `_`, without the slash; a description of 1 to 256 characters
+on one line, counted after trimming spaces; 32 KB of names and descriptions in
+all; no repeated names. A list outside them is refused **by the SDK**, before
+any request, with a usage error naming the code the server would answer. A
+name is refused, never fixed: `/menu` and `Menu` would store a command the
+author did not write. `scope` and `language_code` are reserved: only
+`{"type": "default"}` and an empty language are accepted today, and anything
+else is refused locally rather than dropped.
+
+A server without the menu answers these methods with a `404` that has no
+envelope. The SDK reads it as a transport error and retries it before giving
+up, so a bot that declares its menu on start should catch that error, log it
+and keep running.
+
+| | TypeScript | Go | Python |
+|---|---|---|---|
+| Declare the menu | `await bot.setMyCommands([{ command: "menu", description: "..." }])` | `bot.SetMyCommands(ctx, chaskybot.SetMyCommandsParams{Commands: cmds})` | `await bot.set_my_commands([BotCommand("menu", "...")])` |
+| Read it | `await bot.getMyCommands()` | `bot.GetMyCommands(ctx, chaskybot.MyCommandsParams{})` | `await bot.get_my_commands()` |
+| Clear it | `await bot.deleteMyCommands()` | `bot.DeleteMyCommands(ctx, chaskybot.MyCommandsParams{})` | `await bot.delete_my_commands()` |
+| Raw calls, no retry | `client.setMyCommands`, `client.getMyCommands`, `client.deleteMyCommands` | `client.SetMyCommands`, `client.GetMyCommands`, `client.DeleteMyCommands` | `client.set_my_commands`, `client.get_my_commands`, `client.delete_my_commands` |
+
+| Code | Description | When |
+|---|---|---|
+| 400 | `COMMANDS_INVALID` | More than 100 commands, a bad description, over 32 KB, or not a list (the SDK refuses it first) |
+| 400 | `COMMAND_NAME_INVALID` | A name outside `^[a-z0-9_]{1,32}$` (the SDK refuses it first) |
+| 400 | `COMMAND_DUPLICATED` | A name used twice (the SDK refuses it first) |
+| 400 | `SCOPE_NOT_SUPPORTED` | A scope other than `default` (the SDK refuses it first) |
+| 400 | `LANGUAGE_CODE_NOT_SUPPORTED` | A non-empty `language_code` (the SDK refuses it first) |
 
 ## Decisions
 
