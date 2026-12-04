@@ -14,7 +14,7 @@ import { callbackButton, inlineKeyboard, urlButton } from "../src/keyboard.js";
 import { polling } from "../src/polling.js";
 import type { Attachment, BotMessage, InlineKeyboardMarkup } from "../src/types.js";
 import type { BotFactory, BotUnderTest, BotUnderTestOptions, ReportedError } from "./adapter.js";
-import type { Json } from "./types.js";
+import type { Json, MyCommandsCall } from "./types.js";
 
 class SdkBotUnderTest implements BotUnderTest {
   private readonly bot: Bot;
@@ -26,6 +26,7 @@ class SdkBotUnderTest implements BotUnderTest {
   readonly attachmentsSeen: Json[] = [];
   readonly historySeen: { updateId: number; messageIds: string[] }[] = [];
   readonly callbacksSeen: Json[] = [];
+  readonly commandsSeen: Json[] = [];
   private readonly scratch: string | undefined;
 
   constructor(options: BotUnderTestOptions) {
@@ -70,6 +71,14 @@ class SdkBotUnderTest implements BotUnderTest {
         this.historySeen.push({ updateId: id, messageIds });
       }
       if (spec.react !== undefined) await ctx.react(spec.react);
+      for (const call of spec.myCommands ?? []) {
+        // Each call on its own: a refused one is reported and the next still runs.
+        try {
+          await this.callMyCommands(call);
+        } catch (error) {
+          this.errors.push(toReported(error));
+        }
+      }
       if (spec.kind === "noop") return;
       if (spec.replyDocument && documentPath) {
         const { fileName, caption } = spec.replyDocument;
@@ -143,6 +152,22 @@ class SdkBotUnderTest implements BotUnderTest {
       this.errors.push(toReported(error));
       this.stoppedItself = true;
     });
+  }
+
+  /** Through the bot's methods, which retry the transient, as an author would (G19). */
+  private async callMyCommands(call: MyCommandsCall): Promise<void> {
+    const options = {
+      ...(call.scope ? { scope: call.scope } : {}),
+      ...(call.language_code !== undefined ? { languageCode: call.language_code } : {}),
+    };
+    if (call.method === "setMyCommands") {
+      await this.bot.setMyCommands(call.commands ?? [], options);
+    } else if (call.method === "getMyCommands") {
+      const commands = await this.bot.getMyCommands(options);
+      this.commandsSeen.push(commands.map((c) => ({ command: c.command, description: c.description })));
+    } else {
+      await this.bot.deleteMyCommands(options);
+    }
   }
 
   start(): Promise<void> {

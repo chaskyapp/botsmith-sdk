@@ -1,6 +1,6 @@
 # `@chasky/botsmith-sdk` — TypeScript SDK
 
-**Delivery 1. Runtime implemented — 46/46 conformance, and run against a live
+**Delivery 1. Runtime implemented — 53/53 conformance, and run against a live
 server.**
 
 Written in TypeScript, publishing compiled JS plus `.d.ts`. The types are **part
@@ -58,3 +58,44 @@ a case assert something idiomatic, and cases verify observable behaviour only.
 - Contract: [`../docs/00-spec.md`](../docs/00-spec.md)
 - What must be identical across the three SDKs and what must not:
   [`../docs/01-organization.md`](../docs/01-organization.md) §3
+
+## Command menu
+
+The app shows a bot's commands when someone types `/` in a chat with it, or
+taps «Menu». The bot declares that list itself; it is not derived from the
+handlers registered with `bot.command()`.
+
+```ts
+const bot = createBot({ token: process.env.CHASKY_BOT_TOKEN! });
+
+bot.command("puesto", (ctx) => ctx.reply("Which stall?"));
+
+// The same list on every start changes nothing and spends no quota.
+await bot.setMyCommands([
+  { command: "menu", description: "The usual buttons" },
+  { command: "puesto", description: "What is at a stall · /puesto A12" },
+]);
+await bot.start();
+```
+
+- `bot.setMyCommands(list)` replaces the whole menu, in the order people see
+  it; `[]` clears it, like `bot.deleteMyCommands()`. `bot.getMyCommands()`
+  reads it back. The three retry a transient failure, waiting what a `429`
+  asks for.
+- A list the server would refuse throws a `ChaskyUsageError` naming its code,
+  before any request: up to 100 commands; a name of 1 to 32 characters of
+  `a-z`, `0-9` and `_`, without the slash (`/menu` and `Menu` are refused,
+  never fixed); a description of 1 to 256 characters on one line, counted
+  after trimming spaces; 32 KB in all; no repeated names. `validateCommands`
+  runs the same check on its own.
+- `scope` and `languageCode` are reserved: only `{ type: "default" }` and an
+  empty language are accepted today, anything else is refused locally.
+- The menu only helps people type. Choosing `/puesto` writes `/puesto ` in the
+  box, and the bot receives a plain text message, which a `bot.command()`
+  handler can take. Any other text still arrives.
+- The raw calls, which do not retry, are `client.setMyCommands({ commands })`,
+  `client.getMyCommands()` and `client.deleteMyCommands()`.
+- A server without the menu answers these methods with a `404` that has no
+  envelope, which the SDK reads as a transport error and retries before
+  throwing it. A bot that declares its menu on start should catch that error,
+  log it and keep running.

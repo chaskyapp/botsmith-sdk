@@ -1,0 +1,151 @@
+{
+  "id": "g19-429-on-set-my-commands-waits-retry-after",
+  "contractVersion": "1.0",
+  "guarantee": "G19",
+  "title": "A 429 on setMyCommands waits retry_after and sends the same list again",
+  "why": "Changes to the menu have their own quota, six in a row and then one every ten seconds, and a 429 writes nothing. A bot that treats it as a business error keeps its old menu without knowing; one that resends at once only earns another 429. The call replaces the whole list and an identical list changes nothing, so resending it is always safe.",
+  "bot": {
+    "transport": "polling",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "myCommands": [
+        {
+          "method": "setMyCommands",
+          "commands": [
+            {
+              "command": "menu",
+              "description": "The usual buttons"
+            },
+            {
+              "command": "puesto",
+              "description": "What is at a stall · /puesto A12"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "c-private",
+                  "type": "private"
+                },
+                "date": 1795800089,
+                "text": "/menu"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/setMyCommands",
+        "body": {
+          "commands": [
+            {
+              "command": "menu",
+              "description": "The usual buttons"
+            },
+            {
+              "command": "puesto",
+              "description": "What is at a stall · /puesto A12"
+            }
+          ]
+        }
+      },
+      "respond": {
+        "status": 429,
+        "body": {
+          "ok": false,
+          "error_code": 429,
+          "description": "TOO_MANY_REQUESTS",
+          "parameters": {
+            "retry_after": 1
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/setMyCommands",
+        "body": {
+          "commands": [
+            {
+              "command": "menu",
+              "description": "The usual buttons"
+            },
+            {
+              "command": "puesto",
+              "description": "What is at a stall · /puesto A12"
+            }
+          ]
+        },
+        "waitedAtLeastMs": 900
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": true
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": [
+      {
+        "code": 429
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 5000
+  }
+}

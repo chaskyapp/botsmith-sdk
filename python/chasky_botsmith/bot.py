@@ -6,7 +6,7 @@ import asyncio
 import re
 import uuid
 from dataclasses import dataclass, field
-from typing import AsyncIterator, Awaitable, Callable, Mapping, TypeVar
+from typing import AsyncIterator, Awaitable, Callable, Mapping, Sequence, TypeVar
 
 import httpx
 
@@ -15,6 +15,8 @@ from .files import InputFile
 from .errors import UsageError, classify, retry_delay
 from .polling import Polling, Transport, TransportDeps, _backoff
 from .types import (
+    BotCommand,
+    BotCommandScope,
     BotMessage,
     CallbackQuery,
     ChatHistoryPage,
@@ -273,6 +275,45 @@ class Bot:
     def on_error(self, listener: Callable[[BaseException], None]) -> Callable[[BaseException], None]:
         self._error_listeners.append(listener)
         return listener
+
+    async def set_my_commands(
+        self,
+        commands: Sequence[BotCommand],
+        *,
+        scope: BotCommandScope | None = None,
+        language_code: str | None = None,
+    ) -> None:
+        """``Client.set_my_commands``, retried when the failure is transient (G19).
+
+        A 429 waits ``retry_after``; a 5xx and the network are retried. A
+        refused list (a usage error, or a 400 such as COMMANDS_INVALID) is
+        raised at once.
+        """
+
+        async def call() -> bool:
+            return await self.client.set_my_commands(commands, scope=scope, language_code=language_code)
+
+        await _with_retry(call, attempts=self._attempts, on_error=self._emit_error)
+
+    async def get_my_commands(
+        self, *, scope: BotCommandScope | None = None, language_code: str | None = None
+    ) -> list[BotCommand]:
+        """The menu as the server has it, in order. Retried like ``set_my_commands`` (G19)."""
+
+        async def call() -> list[BotCommand]:
+            return await self.client.get_my_commands(scope=scope, language_code=language_code)
+
+        return await _with_retry(call, attempts=self._attempts, on_error=self._emit_error)
+
+    async def delete_my_commands(
+        self, *, scope: BotCommandScope | None = None, language_code: str | None = None
+    ) -> None:
+        """Clear the menu. Retried like ``set_my_commands`` (G19)."""
+
+        async def call() -> bool:
+            return await self.client.delete_my_commands(scope=scope, language_code=language_code)
+
+        await _with_retry(call, attempts=self._attempts, on_error=self._emit_error)
 
     async def run(self) -> None:
         """Poll until cancelled, or until a terminal failure, which is raised.

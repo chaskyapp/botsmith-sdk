@@ -1,8 +1,8 @@
-import { ChaskyBotClient, type ChaskyBotClientOptions } from "./client.js";
+import { ChaskyBotClient, type ChaskyBotClientOptions, type MyCommandsParams, type SetMyCommandsParams } from "./client.js";
 import { ChaskyUsageError, classify, retryDelayMs } from "./errors.js";
 import type { InputFile } from "./files.js";
 import { polling, sleep, type Transport } from "./polling.js";
-import type { BotMessage, CallbackQuery, ChatHistoryPage, ChatID, InlineKeyboardMarkup, MessageID, Update, UserID } from "./types.js";
+import type { BotCommand, BotMessage, CallbackQuery, ChatHistoryPage, ChatID, InlineKeyboardMarkup, MessageID, Update, UserID } from "./types.js";
 
 export interface Context {
   readonly update: Update;
@@ -100,6 +100,20 @@ export interface Bot {
   /** Runs before the text and command handlers, for every update (G10). */
   on(event: "update", handler: UpdateHandler): Bot;
   onError(listener: (error: unknown) => void): Bot;
+  /**
+   * Replaces the command menu the app shows in this bot's chats (G19). Refused
+   * before any request when the server would refuse it; `[]` clears the menu.
+   * A transient failure (a 429, a 5xx, the network) is retried, waiting what
+   * a 429 asks for: the call replaces the whole list, so resending it is
+   * always safe. Declaring the same list on every start changes nothing and
+   * spends no quota. The menu does not come from `command()`: it is the list
+   * declared here.
+   */
+  setMyCommands(commands: readonly BotCommand[], options?: Omit<SetMyCommandsParams, "commands">): Promise<void>;
+  /** The menu as the server has it, in order. Retried like `setMyCommands`. */
+  getMyCommands(options?: MyCommandsParams): Promise<BotCommand[]>;
+  /** Clears the menu. Retried like `setMyCommands`. */
+  deleteMyCommands(options?: MyCommandsParams): Promise<void>;
   onFatal(listener: (error: unknown) => void): Bot;
   start(): Promise<void>;
   stop(): Promise<void>;
@@ -292,6 +306,27 @@ export function createBot(options: CreateBotOptions): Bot {
     onError(listener) {
       errorListeners.push(listener);
       return bot;
+    },
+    async setMyCommands(commandList, commandOptions) {
+      await withRetry((signal) => client.setMyCommands({ ...commandOptions, commands: commandList }, signal), {
+        attempts: sendAttempts,
+        signal: controller?.signal,
+        onError: emitError,
+      });
+    },
+    getMyCommands(commandOptions) {
+      return withRetry((signal) => client.getMyCommands(commandOptions, signal), {
+        attempts: sendAttempts,
+        signal: controller?.signal,
+        onError: emitError,
+      });
+    },
+    async deleteMyCommands(commandOptions) {
+      await withRetry((signal) => client.deleteMyCommands(commandOptions, signal), {
+        attempts: sendAttempts,
+        signal: controller?.signal,
+        onError: emitError,
+      });
     },
     onFatal(listener) {
       fatalListeners.push(listener);

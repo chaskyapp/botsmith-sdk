@@ -1,0 +1,166 @@
+{
+  "id": "g19-commands-invalid-is-not-retried",
+  "contractVersion": "1.0",
+  "guarantee": "G19",
+  "title": "A 400 COMMANDS_INVALID or COMMAND_NAME_INVALID from setMyCommands is reported once and never retried",
+  "why": "A refused list is refused for good: resending the same body earns the same 400, and every attempt counts against the bot's request quota. This can only happen when the server's rules moved past the SDK's, so the author needs the code in front of them, not a retry loop that hides it.",
+  "bot": {
+    "transport": "polling",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "myCommands": [
+        {
+          "method": "setMyCommands",
+          "commands": [
+            {
+              "command": "menu",
+              "description": "The usual buttons"
+            },
+            {
+              "command": "puesto",
+              "description": "What is at a stall · /puesto A12"
+            }
+          ]
+        },
+        {
+          "method": "setMyCommands",
+          "commands": [
+            {
+              "command": "menu",
+              "description": "The usual buttons"
+            },
+            {
+              "command": "puesto",
+              "description": "What is at a stall · /puesto A12"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "c-private",
+                  "type": "private"
+                },
+                "date": 1795800089,
+                "text": "/menu"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/setMyCommands",
+        "body": {
+          "commands": [
+            {
+              "command": "menu",
+              "description": "The usual buttons"
+            },
+            {
+              "command": "puesto",
+              "description": "What is at a stall · /puesto A12"
+            }
+          ]
+        }
+      },
+      "respond": {
+        "status": 400,
+        "body": {
+          "ok": false,
+          "error_code": 400,
+          "description": "COMMANDS_INVALID"
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/setMyCommands",
+        "body": {
+          "commands": [
+            {
+              "command": "menu",
+              "description": "The usual buttons"
+            },
+            {
+              "command": "puesto",
+              "description": "What is at a stall · /puesto A12"
+            }
+          ]
+        }
+      },
+      "respond": {
+        "status": 400,
+        "body": {
+          "ok": false,
+          "error_code": 400,
+          "description": "COMMAND_NAME_INVALID"
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": [
+      {
+        "code": 400,
+        "contains": "COMMANDS_INVALID"
+      },
+      {
+        "code": 400,
+        "contains": "COMMAND_NAME_INVALID"
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

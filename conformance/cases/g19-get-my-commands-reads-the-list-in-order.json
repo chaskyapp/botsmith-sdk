@@ -1,0 +1,141 @@
+{
+  "id": "g19-get-my-commands-reads-the-list-in-order",
+  "contractVersion": "1.0",
+  "guarantee": "G19",
+  "title": "getMyCommands returns the declared list in the order the server sent it, and an empty list as empty",
+  "why": "The order is what people see in the menu, so a bot that reads its list to compare it with the one it wants must get it back exactly as stored. A null or a missing result means no commands, not a crash: a bot that checks its menu at startup must not die because the list is empty.",
+  "bot": {
+    "transport": "polling",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "myCommands": [
+        {
+          "method": "getMyCommands"
+        },
+        {
+          "method": "getMyCommands"
+        }
+      ]
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "c-private",
+                  "type": "private"
+                },
+                "date": 1795800089,
+                "text": "/menu"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getMyCommands",
+        "body": {
+          "scope": "$absent",
+          "language_code": "$absent"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "command": "puesto",
+              "description": "What is at a stall · /puesto A12"
+            },
+            {
+              "command": "menu",
+              "description": "The usual buttons"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getMyCommands",
+        "body": {
+          "scope": "$absent",
+          "language_code": "$absent"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": [],
+    "commandsSeen": [
+      [
+        {
+          "command": "puesto",
+          "description": "What is at a stall · /puesto A12"
+        },
+        {
+          "command": "menu",
+          "description": "The usual buttons"
+        }
+      ],
+      []
+    ]
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

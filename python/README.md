@@ -40,6 +40,32 @@ async def echo(event: Event) -> None:
 await bot.run()
 ```
 
+### The command menu
+
+`set_my_commands` declares the list people see when they type `/` or tap
+«Menu». It only helps them write the command: the bot still receives a plain
+text message and has to handle any other text too.
+
+```python
+await bot.set_my_commands([
+    BotCommand("start", "Start the bot"),
+    BotCommand("menu", "The usual buttons"),
+])
+commands = await bot.get_my_commands()  # in the order people see them
+await bot.delete_my_commands()          # the same as set_my_commands([])
+```
+
+The list is checked before any request and refused with a `UsageError` that
+starts with the server's code: `COMMANDS_INVALID` (more than 100 commands, a
+description that is empty after trimming, over 256 characters or with a line
+break, or over 32 KB in all), `COMMAND_NAME_INVALID` (a name outside
+`[a-z0-9_]{1,32}`: `/menu` and `Menu` are refused, never fixed) and
+`COMMAND_DUPLICATED`. `scope` and `language_code` are reserved: only the
+default is accepted, and anything else raises `SCOPE_NOT_SUPPORTED` or
+`LANGUAGE_CODE_NOT_SUPPORTED`. Sending the list the server already has changes
+nothing, so a bot can declare its menu on every start. The bot's methods retry
+a 429 (waiting `retry_after`), a 5xx and the network; `Client`'s do not.
+
 Groups, mentions and rate limits work the same in all three SDKs: see
 [Groups](../README.md#groups).
 

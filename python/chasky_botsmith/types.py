@@ -149,6 +149,27 @@ class InlineKeyboardMarkup:
 
 
 @dataclass(frozen=True, slots=True)
+class BotCommand:
+    """A command the app offers in the bot's menu, when someone types ``/`` (G19).
+
+    It only helps people write it: the bot still receives a plain text message,
+    ``/command`` and whatever follows, and has to handle any other text too.
+    """
+
+    #: 1 to 32 of ``a-z``, ``0-9`` and ``_``, without the slash.
+    command: str
+    #: 1 to 256 characters on one line, counted after trimming spaces.
+    description: str
+
+
+@dataclass(frozen=True, slots=True)
+class BotCommandScope:
+    """Which chats a list applies to. Reserved: only ``"default"`` today."""
+
+    type: str = "default"
+
+
+@dataclass(frozen=True, slots=True)
 class BotMessage:
     message_id: MessageID
     from_user: User

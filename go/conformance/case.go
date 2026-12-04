@@ -91,6 +91,25 @@ type HandlerSpec struct {
 		Text     *string          `json:"text"`
 		Keyboard []wireButtonsRow `json:"keyboard"`
 	} `json:"editCallback"`
+	// MyCommands: on each text, these calls in order, through the bot's
+	// command-menu methods (G19). Each failure is reported and the next call
+	// still runs.
+	MyCommands []MyCommandsCall `json:"myCommands"`
+}
+
+// MyCommandsCall is one call to the command menu, with its arguments in wire
+// names (G19).
+type MyCommandsCall struct {
+	Method string `json:"method"`
+	// Commands is nil when the case leaves it out; the SDK sends [] anyway.
+	Commands []struct {
+		Command     string `json:"command"`
+		Description string `json:"description"`
+	} `json:"commands"`
+	Scope *struct {
+		Type string `json:"type"`
+	} `json:"scope"`
+	LanguageCode string `json:"language_code"`
 }
 
 type Assertions struct {
@@ -133,6 +152,9 @@ type Assertions struct {
 	// CallbacksSeen: every run of the callback handler, in order, compared
 	// exactly (G18).
 	CallbacksSeen json.RawMessage `json:"callbacksSeen"`
+	// CommandsSeen: every list GetMyCommands returned, in order, in wire
+	// names, compared exactly (G19).
+	CommandsSeen json.RawMessage `json:"commandsSeen"`
 }
 
 type ManagementCall struct {

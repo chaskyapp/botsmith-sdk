@@ -422,6 +422,90 @@ func (c *Client) AnswerCallbackQuery(ctx context.Context, p AnswerCallbackQueryP
 	return c.call(ctx, "answerCallbackQuery", body, nil, &ok)
 }
 
+// MyCommandsParams is what GetMyCommands and DeleteMyCommands accept: both
+// fields are reserved, default only.
+type MyCommandsParams struct {
+	// Scope is only {Type: "default"}, or nil.
+	Scope *BotCommandScope
+	// LanguageCode is only "".
+	LanguageCode string
+}
+
+// SetMyCommandsParams replaces the bot's command menu.
+type SetMyCommandsParams struct {
+	// Commands is the whole menu, in the order people see it; it replaces the
+	// one before. Nil or empty clears it, and goes out as [].
+	Commands []BotCommand
+	// Scope is only {Type: "default"}, or nil.
+	Scope *BotCommandScope
+	// LanguageCode is only "".
+	LanguageCode string
+}
+
+// SetMyCommands replaces the bot's command menu (G19). The list is checked
+// here first and refused, before any request, when the server would refuse it
+// (a *UsageError starting with the server's code). An empty list clears the
+// menu, like DeleteMyCommands.
+//
+// Sending the list the server already has changes nothing and spends no
+// quota, so a bot can declare its menu on every start. A change has its own
+// quota (six in a row, then one every ten seconds); a 429 is returned here and
+// retried by Bot.SetMyCommands. The client itself never retries.
+func (c *Client) SetMyCommands(ctx context.Context, p SetMyCommandsParams) error {
+	if err := validateCommandContext(p.Scope, p.LanguageCode); err != nil {
+		return err
+	}
+	if err := validateCommands(p.Commands); err != nil {
+		return err
+	}
+	// Always present, also when empty: an absent list is a 400, only [] clears
+	// it. A nil slice would marshal as null, so it is rebuilt.
+	commands := make([]map[string]string, len(p.Commands))
+	for i, cmd := range p.Commands {
+		commands[i] = map[string]string{"command": cmd.Command, "description": cmd.Description}
+	}
+	body := commandContextBody(p.Scope, p.LanguageCode)
+	body["commands"] = commands
+	var ok bool
+	return c.call(ctx, "setMyCommands", body, nil, &ok)
+}
+
+// GetMyCommands returns the bot's command menu in its declared order, or an
+// empty list when it has none (G19).
+func (c *Client) GetMyCommands(ctx context.Context, p MyCommandsParams) ([]BotCommand, error) {
+	if err := validateCommandContext(p.Scope, p.LanguageCode); err != nil {
+		return nil, err
+	}
+	var result json.RawMessage
+	if err := c.call(ctx, "getMyCommands", commandContextBody(p.Scope, p.LanguageCode), nil, &result); err != nil {
+		return nil, err
+	}
+	// A missing or malformed result is no menu, never a crash: decoded apart,
+	// so a result of another shape is an empty list rather than an error.
+	var raw []struct {
+		Command     string `json:"command"`
+		Description string `json:"description"`
+	}
+	if json.Unmarshal(result, &raw) != nil {
+		raw = nil
+	}
+	commands := make([]BotCommand, len(raw))
+	for i, r := range raw {
+		commands[i] = BotCommand{Command: r.Command, Description: r.Description}
+	}
+	return commands, nil
+}
+
+// DeleteMyCommands clears the bot's command menu. Clearing a menu it does not
+// have changes nothing (G19).
+func (c *Client) DeleteMyCommands(ctx context.Context, p MyCommandsParams) error {
+	if err := validateCommandContext(p.Scope, p.LanguageCode); err != nil {
+		return err
+	}
+	var ok bool
+	return c.call(ctx, "deleteMyCommands", commandContextBody(p.Scope, p.LanguageCode), nil, &ok)
+}
+
 // GetWebhookInfo reports the bot's webhook state. An empty State means it is
 // still polling.
 func (c *Client) GetWebhookInfo(ctx context.Context) (WebhookInfo, error) {

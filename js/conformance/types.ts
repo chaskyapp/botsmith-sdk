@@ -70,6 +70,19 @@ export interface HandlerSpec {
    * `keyboard` removes it.
    */
   editCallback?: { text?: string; keyboard?: { text: string; callback_data?: string; url?: string }[][] };
+  /**
+   * On each text, these calls in order, through the bot's command-menu
+   * methods (G19). Each failure is reported and the next call still runs.
+   */
+  myCommands?: MyCommandsCall[];
+}
+
+/** One call to the command menu, with its arguments in wire names (G19). */
+export interface MyCommandsCall {
+  method: "setMyCommands" | "getMyCommands" | "deleteMyCommands";
+  commands?: { command: string; description: string }[];
+  scope?: { type: string };
+  language_code?: string;
 }
 
 export interface ManagementCall {
@@ -109,6 +122,8 @@ export interface Assertions {
   historySeen?: { updateId: number; messageIds: string[] }[];
   /** Every run of the callback handler, in order, compared exactly (G18). */
   callbacksSeen?: Json[];
+  /** Every list getMyCommands returned, in order, in wire names, compared exactly (G19). */
+  commandsSeen?: Json[];
 }
 
 export interface ConformanceCase {

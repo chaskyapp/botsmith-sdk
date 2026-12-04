@@ -114,6 +114,24 @@ export interface InlineKeyboardMarkup {
   inlineKeyboard: InlineKeyboardButton[][];
 }
 
+/**
+ * A command the app offers in the bot's menu, when someone types `/` or taps
+ * «Menu» (G19). It only helps people write it: the bot still receives a plain
+ * text message, `/command` and whatever follows, and has to handle any other
+ * text too.
+ */
+export interface BotCommand {
+  /** 1 to 32 of `a-z`, `0-9` and `_`, without the slash. */
+  command: string;
+  /** 1 to 256 characters on one line, counted after trimming spaces. */
+  description: string;
+}
+
+/** Which chats a list applies to. Reserved: only `{ type: "default" }` today. */
+export interface BotCommandScope {
+  type: string;
+}
+
 /** A person tapped a callback button of one of the bot's messages (G18). */
 export interface CallbackQuery {
   /** Answer it with answerCallbackQuery, once, within 15 minutes. */

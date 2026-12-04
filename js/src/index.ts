@@ -23,10 +23,19 @@ export {
   type ChaskyBotClientOptions,
   type GetChatHistoryParams,
   type GetUpdatesParams,
+  type MyCommandsParams,
+  type SetMyCommandsParams,
   type SetMessageReactionParams,
   type SendDocumentParams,
   type SendMessageParams,
 } from "./client.js";
+export {
+  MAX_BOT_COMMANDS,
+  MAX_COMMAND_DESCRIPTION_CHARACTERS,
+  MAX_COMMAND_NAME_LENGTH,
+  MAX_COMMANDS_BYTES,
+  validateCommands,
+} from "./commands.js";
 export { MAX_DOCUMENT_BYTES, fileFromBytes, fileFromPath, type InputFile } from "./files.js";
 export { ChaskyApiError, ChaskyDownloadError, ChaskyTransportError, ChaskyUsageError, ErrorDescription, type ErrorClass } from "./errors.js";
 export {
@@ -45,6 +54,8 @@ export { MAX_REACTION_CODE_POINTS, reactionKey } from "./reactions.js";
 export { polling, type PollingOptions, type Transport } from "./polling.js";
 export type {
   Attachment,
+  BotCommand,
+  BotCommandScope,
   BotIdentity,
   BotMessage,
   BotUser,
