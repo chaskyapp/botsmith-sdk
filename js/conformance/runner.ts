@@ -445,6 +445,13 @@ function checkAssertions(testCase: ConformanceCase, bot: BotUnderTest, lifecycle
     const actual = canonical(bot.callbacksSeen ?? []);
     if (expected !== actual) failures.push(failure("assert.callbacksSeen", `expected ${expected}, got ${actual}`));
   }
+
+  if (want.commandsSeen !== undefined) {
+    // Exact: a reordered, dropped or renamed command is the defect (G19).
+    const expected = canonical(want.commandsSeen);
+    const actual = canonical(bot.commandsSeen ?? []);
+    if (expected !== actual) failures.push(failure("assert.commandsSeen", `expected ${expected}, got ${actual}`));
+  }
   return failures;
 }
 

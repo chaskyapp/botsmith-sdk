@@ -1,3 +1,4 @@
+import { commandContextBody, validateCommandContext, validateCommands } from "./commands.js";
 import { ChaskyApiError, ChaskyDownloadError, ChaskyTransportError, ChaskyUsageError } from "./errors.js";
 import { MAX_DOCUMENT_BYTES, multipartBody, type InputFile } from "./files.js";
 import { fromWireKeyboard, toWireKeyboard, validateKeyboard } from "./keyboard.js";
@@ -5,6 +6,8 @@ import { reactionKey } from "./reactions.js";
 import { redactError } from "./redact.js";
 import type {
   Attachment,
+  BotCommand,
+  BotCommandScope,
   BotIdentity,
   BotMessage,
   BotUser,
@@ -109,6 +112,19 @@ export interface EditMessageReplyMarkupParams {
   messageId: MessageID;
   /** The new keyboard. Omit it to remove the keyboard. */
   replyMarkup?: InlineKeyboardMarkup | undefined;
+}
+
+/** What getMyCommands and deleteMyCommands accept: both reserved, default only. */
+export interface MyCommandsParams {
+  /** Only `{ type: "default" }`, or leave it out. */
+  scope?: BotCommandScope | undefined;
+  /** Only `""`, or leave it out. */
+  languageCode?: string | undefined;
+}
+
+export interface SetMyCommandsParams extends MyCommandsParams {
+  /** The whole menu, in the order people see it; it replaces the one before. `[]` clears it. */
+  commands: readonly BotCommand[];
 }
 
 /** The server's ceiling for answerCallbackQuery's `text`, in characters. */
@@ -361,6 +377,47 @@ export class ChaskyBotClient {
       body["reply_markup"] = toWireKeyboard(params.replyMarkup);
     }
     return toBotMessage(await this.call<WireBotMessage>("editMessageReplyMarkup", body, { signal }));
+  }
+
+  /**
+   * Replaces the bot's command menu (G19). The list is checked here first and
+   * refused, before any request, when the server would refuse it
+   * (`validateCommands`). `[]` clears the menu, like `deleteMyCommands`.
+   *
+   * Sending the list the server already has changes nothing and spends no
+   * quota, so a bot can declare its menu on every start. A change has its own
+   * quota (six in a row, then one every ten seconds); a 429 is thrown here and
+   * retried by the runtime's `bot.setMyCommands`.
+   */
+  async setMyCommands(params: SetMyCommandsParams, signal?: AbortSignal): Promise<true> {
+    validateCommandContext(params.scope, params.languageCode);
+    validateCommands(params.commands);
+    // Always present, also when empty: an absent list is a 400, only [] clears.
+    const body = {
+      commands: params.commands.map(({ command, description }) => ({ command, description })),
+      ...commandContextBody(params.scope, params.languageCode),
+    };
+    await this.call<true>("setMyCommands", body, { signal });
+    return true;
+  }
+
+  /** The bot's command menu in its declared order, or `[]` when it has none (G19). */
+  async getMyCommands(params: MyCommandsParams = {}, signal?: AbortSignal): Promise<BotCommand[]> {
+    validateCommandContext(params.scope, params.languageCode);
+    const raw = await this.call<unknown>("getMyCommands", commandContextBody(params.scope, params.languageCode), { signal });
+    // A missing or malformed result is no menu, never a crash.
+    if (!Array.isArray(raw)) return [];
+    return raw.map((c: { command?: unknown; description?: unknown } | null) => ({
+      command: typeof c?.command === "string" ? c.command : "",
+      description: typeof c?.description === "string" ? c.description : "",
+    }));
+  }
+
+  /** Clears the bot's command menu. Clearing a menu it does not have changes nothing (G19). */
+  async deleteMyCommands(params: MyCommandsParams = {}, signal?: AbortSignal): Promise<true> {
+    validateCommandContext(params.scope, params.languageCode);
+    await this.call<true>("deleteMyCommands", commandContextBody(params.scope, params.languageCode), { signal });
+    return true;
   }
 
   /**

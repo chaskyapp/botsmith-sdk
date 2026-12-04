@@ -65,6 +65,19 @@ export const ErrorDescription = {
   MessageNotChanged: "MESSAGE_NOT_CHANGED",
   /** 400 from editMessageText: the message has attachments. Never retried (G18). */
   MessageCantBeEdited: "MESSAGE_CANT_BE_EDITED",
+  /**
+   * 400 from setMyCommands: the list's shape, a description or its size is
+   * outside the server's limits. Refused locally too, never retried (G19).
+   */
+  CommandsInvalid: "COMMANDS_INVALID",
+  /** 400 from setMyCommands: a name outside `^[a-z0-9_]{1,32}$`. Refused locally too (G19). */
+  CommandNameInvalid: "COMMAND_NAME_INVALID",
+  /** 400 from setMyCommands: a name used twice. Refused locally too (G19). */
+  CommandDuplicated: "COMMAND_DUPLICATED",
+  /** 400 from the three command methods: a scope other than default. Refused locally too (G19). */
+  ScopeNotSupported: "SCOPE_NOT_SUPPORTED",
+  /** 400 from the three command methods: a language_code other than empty. Refused locally too (G19). */
+  LanguageCodeNotSupported: "LANGUAGE_CODE_NOT_SUPPORTED",
 } as const;
 
 /** The request never produced an envelope: network, DNS, abort, bad JSON. */

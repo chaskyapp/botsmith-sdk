@@ -43,6 +43,11 @@ export interface BotUnderTest {
    * (SCHEMA.md, `callbacksSeen`). Absent when the bot has no such handler.
    */
   readonly callbacksSeen?: readonly Json[];
+  /**
+   * Every list getMyCommands returned, in order, in wire names (SCHEMA.md,
+   * `commandsSeen`). Absent when the bot reads no menu.
+   */
+  readonly commandsSeen?: readonly Json[];
 }
 
 export interface BotUnderTestOptions {
