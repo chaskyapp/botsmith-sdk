@@ -10,7 +10,8 @@ T = TypeVar("T")
 CommandKind = Literal[
     "/newbot", "/mybots", "/help", "/cancel", "value", "select", "name",
     "description", "issue", "rotate", "revoke", "archive", "unarchive",
-    "publish", "unpublish", "allowgroups", "disallowgroups", "webhook", "unwebhook", "/keys", "newkey", "revokekey",
+    "publish", "unpublish", "allowgroups", "disallowgroups", "acceptbotmessages",
+    "refusebotmessages", "webhook", "unwebhook", "/keys", "newkey", "revokekey",
     "confirm",
 ]
 
@@ -37,6 +38,10 @@ class BotView:
     #: ``allowgroups`` and ``disallowgroups`` commands; disallowing also removes
     #: the bot from every group.
     allow_groups: bool
+    #: Whether the owner lets other bots' messages reach this bot in groups
+    #: that pair them. Owner view only. Changed with the ``acceptbotmessages``
+    #: and ``refusebotmessages`` commands; refusing removes no group and no pair.
+    accept_bot_messages: bool
     #: The destination. The SECRET appears here in no view.
     webhook_url: str
     webhook_state: str
@@ -246,6 +251,7 @@ def bot_from_wire(raw: dict[str, Any]) -> BotView:
         state=raw.get("state", ""),
         visibility=raw.get("visibility", ""),
         allow_groups=raw.get("allowGroups", False),
+        accept_bot_messages=raw.get("acceptBotMessages", False),
         webhook_url=raw.get("webhookUrl", ""),
         webhook_state=raw.get("webhookState", ""),
         credential_state=raw.get("credentialState", ""),

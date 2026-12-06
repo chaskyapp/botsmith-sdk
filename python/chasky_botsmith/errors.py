@@ -96,6 +96,19 @@ SCOPE_NOT_SUPPORTED = "SCOPE_NOT_SUPPORTED"
 #: 400 from the three command methods: a language_code other than empty.
 #: Refused locally too (G19).
 LANGUAGE_CODE_NOT_SUPPORTED = "LANGUAGE_CODE_NOT_SUPPORTED"
+#: 403 from send_message or send_document: a mention of a bot, or a reply to a
+#: bot's message, that the group does not allow. Bot-to-bot is off, the pair
+#: "listener hears this bot" is missing, or the listener's owner has not
+#: consented (``accept_bot_messages``). A business error: not retried.
+BOT_TO_BOT_NOT_ALLOWED = "BOT_TO_BOT_NOT_ALLOWED"
+#: 403 from send_message or send_document: the group already carried 5
+#: bot-to-bot messages since a person last wrote. No ``retry_after``: waiting
+#: does not lift it, a person writing does. Never retried, the bot lives on (G20).
+BOT_TO_BOT_PAUSED = "BOT_TO_BOT_PAUSED"
+#: 503 from send_message or send_document: the server could not read the
+#: group's bot-to-bot counter and refused rather than risk a loop. Nothing was
+#: written; retried with the same Idempotency-Key like any 5xx (G20).
+BOT_TO_BOT_UNAVAILABLE = "BOT_TO_BOT_UNAVAILABLE"
 
 ErrorClass = Literal["terminal", "business", "transient"]
 ErrorSource = Literal["poll", "call"]
