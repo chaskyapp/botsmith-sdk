@@ -1,0 +1,118 @@
+{
+  "id": "g20-bot-to-bot-paused-is-not-retried-and-does-not-stop-the-bot",
+  "contractVersion": "1.0",
+  "guarantee": "G20",
+  "title": "A 403 BOT_TO_BOT_PAUSED on a send is reported once, never resent, and the bot keeps polling",
+  "why": "A group caps bot-to-bot messages at 5 until a person writes. The sixth answers 403 BOT_TO_BOT_PAUSED with no retry_after, and nothing was written. Waiting does not lift it, only a person does, so a retry spends the bot's quota on a refusal that will not change; and an SDK that reads any 403 as 'this bot is barred' stops a bot whose only problem is that two bots talked too long. It is a business error of that one send: reported to the author, and the next update still arrives.",
+  "bot": {
+    "transport": "polling",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "reply",
+      "replyText": "@Y | Brain on it"
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "bot:b2",
+                  "name": "Y | Brain",
+                  "is_bot": true
+                },
+                "chat": {
+                  "id": "c-group",
+                  "type": "group",
+                  "title": "Hive | Brain"
+                },
+                "date": 1795800089,
+                "text": "@O | Brain take the backlog",
+                "mentions": [
+                  {
+                    "user_id": "bot:b1",
+                    "name": "O | Brain"
+                  }
+                ],
+                "mentioned": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/sendMessage",
+        "headers": {
+          "Idempotency-Key": "$any"
+        },
+        "body": {
+          "chat_id": "c-group",
+          "text": "@Y | Brain on it"
+        }
+      },
+      "respond": {
+        "status": 403,
+        "body": {
+          "ok": false,
+          "error_code": 403,
+          "description": "BOT_TO_BOT_PAUSED"
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "handlerRuns": [
+      {
+        "updateId": 5,
+        "times": 1
+      }
+    ],
+    "errorsReported": [
+      {
+        "code": 403,
+        "contains": "BOT_TO_BOT_PAUSED"
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}
