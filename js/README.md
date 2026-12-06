@@ -1,6 +1,6 @@
 # `@chasky/botsmith-sdk` — TypeScript SDK
 
-**Delivery 1. Runtime implemented — 53/53 conformance, and run against a live
+**Delivery 1. Runtime implemented — 56/56 conformance, and run against a live
 server.**
 
 Written in TypeScript, publishing compiled JS plus `.d.ts`. The types are **part

@@ -17,6 +17,12 @@ export interface BotView {
    * `disallowgroups` commands; disallowing also removes it from every group.
    */
   allowGroups: boolean;
+  /**
+   * Whether the owner lets other bots' messages reach this bot in groups that
+   * pair them. Owner view only. Changed with the `acceptbotmessages` and
+   * `refusebotmessages` commands; refusing removes no group and no pair.
+   */
+  acceptBotMessages: boolean;
   /** The destination. The SECRET never appears here or in any view. */
   webhookUrl: string;
   webhookState: string;
@@ -183,6 +189,8 @@ export type CommandKind =
   | "unpublish"
   | "allowgroups"
   | "disallowgroups"
+  | "acceptbotmessages"
+  | "refusebotmessages"
   | "webhook"
   | "unwebhook"
   | "/keys"

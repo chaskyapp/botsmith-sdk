@@ -49,6 +49,9 @@ from .commands import (
 )
 from .errors import (
     BOT_NOT_A_MEMBER,
+    BOT_TO_BOT_NOT_ALLOWED,
+    BOT_TO_BOT_PAUSED,
+    BOT_TO_BOT_UNAVAILABLE,
     CALLBACK_QUERY_ALREADY_ANSWERED,
     CALLBACK_QUERY_NOT_FOUND,
     COMMAND_DUPLICATED,
@@ -144,6 +147,9 @@ __all__ = [
     "url_button",
     "validate_keyboard",
     "BOT_NOT_A_MEMBER",
+    "BOT_TO_BOT_NOT_ALLOWED",
+    "BOT_TO_BOT_PAUSED",
+    "BOT_TO_BOT_UNAVAILABLE",
     "INVALID_CODE_POINT",
     "MENTION_NOT_A_MEMBER",
     "MESSAGE_CANT_BE_EDITED",

@@ -1,0 +1,140 @@
+{
+  "id": "g20-bot-authored-update-reaches-the-handler-whole",
+  "contractVersion": "1.0",
+  "guarantee": "G20",
+  "title": "An update another bot wrote, mentioning bots, reaches the handler whole and its bot ids go back out verbatim",
+  "why": "With bot-to-bot on, a group delivers a message whose from.is_bot is true and whose mentions and reply_to_message name bots by their 'bot:' ids. An SDK written when only people spoke in groups may skip updates from bots to avoid loops, drop mentions it cannot match to a person, or rebuild an id without its prefix. Each is silent: the bot never hears its peer, or its answer mentions an id the server rejects with BOT_TO_BOT_NOT_ALLOWED. The loop guard is the server's brake, not a filter in the SDK.",
+  "bot": {
+    "transport": "polling",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "reply",
+      "mentionBack": true
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "bot:b2",
+                  "name": "Y | Brain",
+                  "is_bot": true
+                },
+                "chat": {
+                  "id": "c-group",
+                  "type": "group",
+                  "title": "Hive | Brain"
+                },
+                "date": 1795800089,
+                "text": "@O | Brain @Oscar the backlog is yours",
+                "mentions": [
+                  {
+                    "user_id": "bot:b1",
+                    "name": "O | Brain"
+                  },
+                  {
+                    "user_id": "u1",
+                    "name": "Oscar"
+                  }
+                ],
+                "mentioned": true,
+                "reply_to_message": {
+                  "message_id": "r4",
+                  "from": {
+                    "id": "bot:b1",
+                    "name": "O | Brain",
+                    "is_bot": true
+                  },
+                  "text": "Anything pending?"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/sendMessage",
+        "body": {
+          "chat_id": "c-group",
+          "text": "@O | Brain @Oscar the backlog is yours",
+          "mentions": {
+            "O | Brain": "bot:b1",
+            "Oscar": "u1"
+          }
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": "r5",
+            "from": {
+              "id": "bot:b1",
+              "name": "O | Brain",
+              "is_bot": true
+            },
+            "chat": {
+              "id": "c-group",
+              "type": "group",
+              "title": "Hive | Brain"
+            },
+            "date": 1795800091,
+            "text": "@Y | Brain on it"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "handlerRuns": [
+      {
+        "updateId": 5,
+        "times": 1
+      }
+    ],
+    "errorsReported": []
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

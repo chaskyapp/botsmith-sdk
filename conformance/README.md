@@ -56,6 +56,9 @@ Go ships second.
 | `g19-commands-at-the-bounds-go-out` | 256 emoji are 256 characters, and 32 768 bytes are counted after trimming |
 | `g19-commands-out-of-bounds-are-rejected-without-a-request` | A list the server refuses costs no request; a name is refused, never fixed |
 | `g19-commands-invalid-is-not-retried` | A refused list is refused for good; retrying only spends quota |
+| `g20-bot-authored-update-reaches-the-handler-whole` | A filter on bots, or a `bot:` id rebuilt, and a bot never hears its peer |
+| `g20-bot-to-bot-paused-is-not-retried-and-does-not-stop-the-bot` | Only a person lifts the brake; retrying spends quota, stopping kills the bot |
+| `g20-bot-to-bot-unavailable-retries-with-the-same-key` | The brake fails closed with a 503; a fresh key on the resend could post twice |
 | `g19-429-on-set-my-commands-waits-retry-after` | Menu changes have their own quota; resending before `retry_after` earns another 429 |
 
 The three `g7-*` cases, the two `g4-*` cases, the two `g11-*` cases and the

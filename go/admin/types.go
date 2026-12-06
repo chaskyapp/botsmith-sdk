@@ -20,6 +20,10 @@ type BotView struct {
 	// AllowGroups is in the owner view only. Disallowing also removes the bot
 	// from every group it was in.
 	AllowGroups bool `json:"allowGroups"`
+	// AcceptBotMessages is in the owner view only: whether the owner lets
+	// other bots' messages reach this bot in groups that pair them. Refusing
+	// removes no group and no pair.
+	AcceptBotMessages bool `json:"acceptBotMessages"`
 }
 
 type Capability struct {
@@ -202,6 +206,9 @@ const (
 	// Disallowing groups also removes the bot from every group it is in.
 	CommandAllowGroups    CommandKind = "allowgroups"
 	CommandDisallowGroups CommandKind = "disallowgroups"
+	// The owner's consent to hear other bots in groups that pair them.
+	CommandAcceptBotMessages CommandKind = "acceptbotmessages"
+	CommandRefuseBotMessages CommandKind = "refusebotmessages"
 	// The developer-key commands. revokekey is not revoke: that one revokes a
 	// BOT credential, and sharing a name would let a typo revoke the wrong thing.
 	CommandKeys      CommandKind = "/keys"

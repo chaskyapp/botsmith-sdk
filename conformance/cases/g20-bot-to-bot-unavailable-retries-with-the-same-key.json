@@ -1,0 +1,146 @@
+{
+  "id": "g20-bot-to-bot-unavailable-retries-with-the-same-key",
+  "contractVersion": "1.0",
+  "guarantee": "G20",
+  "title": "A 503 BOT_TO_BOT_UNAVAILABLE on a send is resent with the SAME Idempotency-Key",
+  "why": "The bot-to-bot brake fails closed: when the server cannot read the group's counter it refuses the send with 503 BOT_TO_BOT_UNAVAILABLE and writes nothing. That is a transient failure like any 5xx, and the reply is lost if the SDK gives up. The resend must carry the same key: if the first attempt did land, a fresh key makes the group see the bot answer twice and counts twice against the brake.",
+  "bot": {
+    "transport": "polling",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "reply",
+      "replyText": "@Y | Brain on it"
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "bot:b2",
+                  "name": "Y | Brain",
+                  "is_bot": true
+                },
+                "chat": {
+                  "id": "c-group",
+                  "type": "group",
+                  "title": "Hive | Brain"
+                },
+                "date": 1795800089,
+                "text": "@O | Brain take the backlog",
+                "mentions": [
+                  {
+                    "user_id": "bot:b1",
+                    "name": "O | Brain"
+                  }
+                ],
+                "mentioned": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/sendMessage",
+        "headers": {
+          "Idempotency-Key": "$capture:k1"
+        },
+        "body": {
+          "chat_id": "c-group",
+          "text": "@Y | Brain on it"
+        }
+      },
+      "respond": {
+        "status": 503,
+        "body": {
+          "ok": false,
+          "error_code": 503,
+          "description": "BOT_TO_BOT_UNAVAILABLE"
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/sendMessage",
+        "headers": {
+          "Idempotency-Key": "$same:k1"
+        },
+        "body": {
+          "chat_id": "c-group",
+          "text": "@Y | Brain on it"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": "r5",
+            "from": {
+              "id": "bot:b1",
+              "name": "O | Brain",
+              "is_bot": true
+            },
+            "chat": {
+              "id": "c-group",
+              "type": "group",
+              "title": "Hive | Brain"
+            },
+            "date": 1795800091,
+            "text": "@Y | Brain on it"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "handlerRuns": [
+      {
+        "updateId": 5,
+        "times": 1
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 5000
+  }
+}

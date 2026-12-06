@@ -127,4 +127,20 @@ const (
 	// refuses a malformed key before sending, with a UsageError starting with
 	// this code (G17).
 	DescInvalidCodePoint = "INVALID_CODE_POINT"
+	// DescBotToBotNotAllowed is a 403 from SendMessage or SendDocument: a
+	// mention of a bot, or a reply to a bot's message, that the group does not
+	// allow. Bot-to-bot is off, the pair "listener hears this bot" is missing,
+	// or the listener's owner has not consented (AcceptBotMessages). A business
+	// error: not retried.
+	DescBotToBotNotAllowed = "BOT_TO_BOT_NOT_ALLOWED"
+	// DescBotToBotPaused is a 403 from SendMessage or SendDocument: the group
+	// already carried 5 bot-to-bot messages since a person last wrote. It has
+	// no RetryAfter: waiting does not lift it, a person writing does. Never
+	// retried, and the bot lives on (G20).
+	DescBotToBotPaused = "BOT_TO_BOT_PAUSED"
+	// DescBotToBotUnavailable is a 503 from SendMessage or SendDocument: the
+	// server could not read the group's bot-to-bot counter and refused rather
+	// than risk a loop. Nothing was written; retried with the same
+	// Idempotency-Key like any 5xx (G20).
+	DescBotToBotUnavailable = "BOT_TO_BOT_UNAVAILABLE"
 )

@@ -848,6 +848,17 @@ to read in full before writing a bot.
   safe. The menu only helps people type: a chosen command reaches the bot as
   a plain text message, and the list is not derived from the handlers
   registered with `command()`. (`g19`, seven cases)
+- **G20 — Bot to bot is delivered whole and refused by code.** In a group
+  that turned bot to bot on and paired the bots, an update another bot wrote
+  arrives with `from.is_bot: true`, the bots it mentions in `mentions` with
+  their `bot:` ids, and `reply_to_message` from a bot; the SDK hands it to
+  the handler whole and never filters it as a loop guard, because the guard
+  is the server's brake. Its three refusals need no new rule: `403
+  BOT_TO_BOT_NOT_ALLOWED` and `403 BOT_TO_BOT_PAUSED` (5 bot-to-bot messages
+  since a person wrote, no `retry_after`) are business errors of that send,
+  reported and never retried, and the bot lives on; `503
+  BOT_TO_BOT_UNAVAILABLE` (the brake fails closed) is transient and resent
+  with the **same** `Idempotency-Key` (G4). (`g20`, three cases)
 
 #### Administration (M1–M6)
 
