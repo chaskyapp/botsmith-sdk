@@ -1,6 +1,6 @@
 # botsmith-sdk — Client SDKs for the Chasky Bot API
 
-**Status: implemented in TypeScript, Go and Python — 53/53 conformance each.**
+**Status: implemented in TypeScript, Go and Python — 56/56 conformance each.**
 
 Monorepo for the SDKs a bot author installs to talk to the Chasky Bot API —
 filling the role `telegraf` and `python-telegram-bot` fill for Telegram.
@@ -13,9 +13,9 @@ decisions that belong to each bot author.
 
 | Delivery | Language | Package | Status |
 |---|---|---|---|
-| 1 | TypeScript | `@chasky/botsmith-sdk` | [`js/`](js/) — 53/53 conformance |
-| 2 | Go | `.../botsmith-sdk/go` | [`go/`](go/) — 53/53 conformance |
-| 3 | Python | `chasky-botsmith-sdk` | [`python/`](python/) — 53/53 conformance |
+| 1 | TypeScript | `@chasky/botsmith-sdk` | [`js/`](js/) — 56/56 conformance |
+| 2 | Go | `.../botsmith-sdk/go` | [`go/`](go/) — 56/56 conformance |
+| 3 | Python | `chasky-botsmith-sdk` | [`python/`](python/) — 56/56 conformance |
 
 ## Administration is a separate package, on purpose
 
@@ -77,7 +77,7 @@ webhooks **did** move and are about to be suspended, so the error carries them
 back: rebind them to a live key, then reactivate them. Details in §2.3 of the
 [contract](docs/00-spec.md).
 
-All three pass the same 53 cases. The order was TypeScript → Go → Python, for
+All three pass the same 56 cases. The order was TypeScript → Go → Python, for
 the reason in §5 of the contract: **a conformance suite proves nothing with a
 single consumer**, and Go was the cheapest second port because the team already
 writes it.
@@ -94,7 +94,7 @@ case is not a tested runner.
 - **[docs/01-organization.md](docs/01-organization.md)** — how that contract
   survives three implementations without drifting: layout, what is invariant and
   what is idiomatic, conformance suite, versioning, work order.
-- **[conformance/](conformance/)** — 53 shared cases that turn the guarantees
+- **[conformance/](conformance/)** — 56 shared cases that turn the guarantees
   into failing tests. They get written **before** any SDK, and every guarantee in
   the contract has at least one.
 
@@ -152,8 +152,8 @@ for that group:
 | Read mode | `all`, `mentions` | Every message from a person, or only the ones that mention the bot, reply to one of its messages, or are a command (`/start`, or `/start@its_username` — never `/start@another_bot`) |
 | History | `full`, `since_join` | Whether it may read, and react to, what was said before it joined (see [History and reactions](#history-and-reactions)) |
 
-At most 10 bots per group. Messages from bots never reach a bot, in a group or
-in a 1:1, so two bots cannot answer each other forever.
+At most 10 bots per group. Messages from bots never reach a bot, in a 1:1 or in
+a group, unless the group turned on [bot to bot](#bot-to-bot) and paired them.
 
 **What an update looks like in a group.** The same five fields as a 1:1, plus
 these (named as in TypeScript; Go and Python use their own casing):
@@ -161,8 +161,8 @@ these (named as in TypeScript; Go and Python use their own casing):
 | Field | |
 |---|---|
 | `chat.type` | `"group"`, with `chat.title` |
-| `from.isBot` | `false` on what people write |
-| `mentions` | the **people** the message mentions, `{userId, name}`; absent when none |
+| `from.isBot` | `false` on what people write, `true` on what a paired bot writes |
+| `mentions` | who the message mentions, `{userId, name}`: people, and bots that are active members (their id starts with `bot:`); absent when none |
 | `mentioned` | `true` only when the message mentions **this** bot |
 | `replyToMessage` | the message being answered: `{messageId, from, text}`, text cut at 500 |
 
@@ -212,6 +212,57 @@ and resends the same message with the **same** `Idempotency-Key`, so the retry
 can never post twice; a `429` never stops the bot (G11). A send that is still
 refused after the SDK's attempts reaches the author as an error carrying the
 wait the server asked for.
+
+## Bot to bot
+
+Two bots in the same group can talk to each other, for example one handing a
+pending task to another while the people in the group watch. It is off by
+default and takes three people's say-so:
+
+1. A **group admin** turns on bot to bot for the group and declares directed
+   pairs, «A hears B». A pair is one way: «A hears B» does not let B hear A.
+2. The **owner of the bot that listens** consents, from administration: the
+   `acceptbotmessages` command (`refusebotmessages` withdraws it, and removes
+   no group and no pair).
+3. The bot that listens is active and allowed in groups.
+
+Only **directed** messages cross: a mention of the listening bot, or a reply to
+one of its messages. A bot in read mode `all` still does not receive what
+another bot says to someone else. The update is the usual one with
+`from.isBot: true`; the bots it mentions are in `mentions` with their `bot:`
+ids, and the SDK hands it to the handler whole and sends those ids back out
+exactly as they arrived (G20). Do not filter updates from bots in your own
+code: the loop guard is the server's brake, below.
+
+To speak to another bot, mention it with its `bot:` id in `mentions`, or reply
+to one of its messages, exactly as with a person. If the group does not allow
+it, the send answers `403 BOT_TO_BOT_NOT_ALLOWED` and nothing is written.
+
+**The brake.** A group carries at most **5 bot-to-bot messages in a row**. The
+sixth answers `403 BOT_TO_BOT_PAUSED`, writes nothing and has no `retry_after`:
+waiting does not lift it, so the SDK does not retry it, and the bot keeps
+running. **Any message from a person in the group releases it**, and the count
+starts again. A message from a bot that mentions only people is not bot to bot
+and does not count.
+
+The brake fails closed: if the server cannot read the group's counter, a
+bot-to-bot send answers `503 BOT_TO_BOT_UNAVAILABLE` and writes nothing. That is
+a transient error, so the SDK resends it with the **same** `Idempotency-Key`,
+like any `5xx`, and it can never post twice (G20).
+
+| | TypeScript | Go | Python |
+|---|---|---|---|
+| Who wrote it | `ctx.message.from.isBot` | `ev.Message.From.IsBot` (a `*bool`) | `event.message.from_user.is_bot` |
+| Owner's consent | command `acceptbotmessages`, `BotView.acceptBotMessages` | `admin.CommandAcceptBotMessages`, `BotView.AcceptBotMessages` | command `"acceptbotmessages"`, `BotView.accept_bot_messages` |
+| Withdraw it | command `refusebotmessages` | `admin.CommandRefuseBotMessages` | command `"refusebotmessages"` |
+
+| Code | Description | When | The SDK |
+|---|---|---|---|
+| 403 | `BOT_TO_BOT_NOT_ALLOWED` | Bot to bot is off, the pair is missing, or the listener's owner has not consented | Reports it, no retry |
+| 403 | `BOT_TO_BOT_PAUSED` | 5 bot-to-bot messages since a person last wrote | Reports it, no retry, the bot lives on |
+| 503 | `BOT_TO_BOT_UNAVAILABLE` | The server could not read the brake | Retries with the same `Idempotency-Key` |
+
+Each SDK names the three descriptions as constants, like the others.
 
 ## Files
 
