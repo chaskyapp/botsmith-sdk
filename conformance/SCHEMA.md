@@ -179,7 +179,7 @@ Everything that is not an observed request.
 | `stoppedWithinMs` | `stop()` returned within this many milliseconds (G8) |
 | `attachmentsSeen` | every run of the attachment handler, in order, compared **exactly**: `[{ "updateId", "text", "caption", "attachmentsTruncated", "attachments": [...] }]` (G14) |
 | `historySeen` | every history read, in order, compared **exactly**: `[{ "updateId", "messageIds": [...] }]`, the ids as the iterator yielded them, newest first. A repeated or a missing id is the difference (G16) |
-| `callbacksSeen` | every run of the callback handler, in order, compared **exactly**: `[{ "updateId", "id", "data", "from": { "id", "name", "is_bot" }, "message": { "message_id", "chat_id", "text", "reply_markup" } }]`. `is_bot` is `false` when absent, `message` and `reply_markup` are `null` when the tap carried none, and `reply_markup` is in wire names with only the field each button uses (G18) |
+| `callbacksSeen` | every run of the callback handler, in order, compared **exactly**: `[{ "updateId", "id", "data", "from": { "id", "name", "is_bot" }, "message": { "message_id", "chat_id", "text", "reply_markup" } }]`. `is_bot` is `false` when absent, `username` is present only when the SDK exposes one (an empty string included), `message` and `reply_markup` are `null` when the tap carried none, and `reply_markup` is in wire names with only the field each button uses (G18) |
 | `commandsSeen` | every list getMyCommands returned, in order, compared **exactly**: `[[{ "command", "description" }]]`. A list read as empty is `[]`; a reordered or a dropped command is the difference (G19) |
 
 `attachmentsSeen` is the one assertion that reads typed fields, so its shape is

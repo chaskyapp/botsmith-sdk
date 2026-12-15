@@ -38,6 +38,7 @@ Go ships second.
 | `g10-unknown-chat-and-update-types-reach-the-handler` | A server release must not be an outage for bots that did not update |
 | `g11-429-waits-retry-after-and-resends-same-key` | A 429 is "not yet": wait what the server said, resend the same message |
 | `g11-429-does-not-stop-the-bot` | The pair: a 429 at the poll is a wait, unlike a 401 at the same place |
+| `g9-org-handle-is-re-emitted-verbatim-and-absent-stays-absent` | A handle "fixed" names somebody else; one filled with `""` hides that the person has none |
 | `g12-mentions-are-re-emitted-verbatim` | A mention is an id the server checks; a coerced one loses the reply |
 | `g16-history-pages-until-has-more-is-false` | A short page is not the end of the history; only `has_more` is |
 | `g17-reaction-travels-as-its-code-point-key` | A raw emoji is a 400; a split surrogate pair is a broken reaction |

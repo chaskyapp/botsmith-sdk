@@ -1,0 +1,150 @@
+{
+  "id": "g9-org-handle-is-re-emitted-verbatim-and-absent-stays-absent",
+  "contractVersion": "1.0",
+  "guarantee": "G9",
+  "title": "The username of a person in an organization bot's update reaches the handler as it arrived, and a missing one stays missing",
+  "why": "An organization bot receives from.username with the handle the person uses inside that organization, and only when the person has one. A bot greets, assigns or mentions people by that handle, so it is a string to repeat, not to fix: an SDK that lower-cases it, trims it or drops a value it finds odd names somebody else. Absent is not empty either: an SDK that fills a missing handle with \"\" makes a person without one look like a person with a blank one, and a bot that falls back to the display name for the first never does for the second.",
+  "bot": {
+    "transport": "polling",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "reply",
+      "recordCallbacks": true
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "callback_query": {
+                "id": "cq-1",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false,
+                  "username": "Ana.Pérez"
+                },
+                "data": "vote:yes"
+              }
+            },
+            {
+              "update_id": 6,
+              "callback_query": {
+                "id": "cq-2",
+                "from": {
+                  "id": "u2",
+                  "name": "Bruno",
+                  "is_bot": false
+                },
+                "data": "vote:yes"
+              }
+            },
+            {
+              "update_id": 7,
+              "callback_query": {
+                "id": "cq-3",
+                "from": {
+                  "id": "u3",
+                  "name": "Carla",
+                  "is_bot": false,
+                  "username": ""
+                },
+                "data": "vote:yes"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 8
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": [],
+    "handlerRuns": [
+      {
+        "updateId": 5,
+        "times": 1
+      },
+      {
+        "updateId": 6,
+        "times": 1
+      },
+      {
+        "updateId": 7,
+        "times": 1
+      }
+    ],
+    "callbacksSeen": [
+      {
+        "updateId": 5,
+        "id": "cq-1",
+        "data": "vote:yes",
+        "from": {
+          "id": "u1",
+          "name": "Ana",
+          "is_bot": false,
+          "username": "Ana.Pérez"
+        },
+        "message": null
+      },
+      {
+        "updateId": 6,
+        "id": "cq-2",
+        "data": "vote:yes",
+        "from": {
+          "id": "u2",
+          "name": "Bruno",
+          "is_bot": false
+        },
+        "message": null
+      },
+      {
+        "updateId": 7,
+        "id": "cq-3",
+        "data": "vote:yes",
+        "from": {
+          "id": "u3",
+          "name": "Carla",
+          "is_bot": false,
+          "username": ""
+        },
+        "message": null
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}
