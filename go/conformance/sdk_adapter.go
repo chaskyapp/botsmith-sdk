@@ -159,12 +159,16 @@ func NewSDKBot(opts BotOptions) BotUnderTest {
 					}
 				}
 				isBot := q.From.IsBot != nil && *q.From.IsBot
+				from := map[string]any{"id": q.From.ID, "name": q.From.Name, "is_bot": isBot}
+				if q.From.Username != nil {
+					from["username"] = *q.From.Username
+				}
 				s.mu.Lock()
 				s.callbacks = append(s.callbacks, map[string]any{
 					"updateId": e.Update.ID,
 					"id":       q.ID,
 					"data":     q.Data,
-					"from":     map[string]any{"id": q.From.ID, "name": q.From.Name, "is_bot": isBot},
+					"from":     from,
 					"message":  message,
 				})
 				s.mu.Unlock()

@@ -564,6 +564,7 @@ export class ChaskyBotClient {
 function toUser(raw: WireUser | undefined): BotUser {
   const user: BotUser = { id: raw?.id ?? "", name: raw?.name ?? "" };
   if (typeof raw?.is_bot === "boolean") user.isBot = raw.is_bot;
+  if (typeof raw?.username === "string") user.username = raw.username;
   return user;
 }
 

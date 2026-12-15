@@ -25,6 +25,10 @@ type User struct {
 	// IsBot is sent in groups and absent in a 1:1, where the sender is always a
 	// person; nil means "not said", which is not the same as false.
 	IsBot *bool
+	// Username is the person's handle inside the organization, sent only to an
+	// organization bot and only when the person has one. nil means "has none",
+	// which is not the same as "": both reach the bot exactly as they arrived.
+	Username *string
 }
 
 type Chat struct {
@@ -207,9 +211,10 @@ const ActionTyping ChatAction = "typing"
 
 // Wire shapes, unexported: the domain types above are the contract.
 type wireUser struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	IsBot *bool  `json:"is_bot"`
+	ID       string  `json:"id"`
+	Name     string  `json:"name"`
+	IsBot    *bool   `json:"is_bot"`
+	Username *string `json:"username"`
 }
 
 type wireChat struct {
@@ -308,7 +313,7 @@ func (u *wireUser) toUser() User {
 	if u == nil {
 		return User{}
 	}
-	return User{ID: u.ID, Name: u.Name, IsBot: u.IsBot}
+	return User{ID: u.ID, Name: u.Name, IsBot: u.IsBot, Username: u.Username}
 }
 
 type wireIdentity struct {

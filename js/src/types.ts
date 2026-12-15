@@ -15,6 +15,12 @@ export interface BotUser {
   name: string;
   /** Sent in groups. Absent in a 1:1, where the sender is always a person. */
   isBot?: boolean;
+  /**
+   * The person's handle inside the organization, sent only to an organization
+   * bot and only when the person has one. Absent means "has none", which is
+   * not the same as `""`: both arrive exactly as sent.
+   */
+  username?: string;
 }
 
 export interface Chat {
@@ -250,6 +256,7 @@ export interface WireUser {
   id: UserID;
   name: string;
   is_bot?: boolean;
+  username?: string;
 }
 
 export interface WireChat {

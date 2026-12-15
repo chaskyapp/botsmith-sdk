@@ -121,11 +121,13 @@ class SdkBotUnderTest implements BotUnderTest {
       this.bot.on("callback_query", async (ctx) => {
         const query = ctx.callbackQuery;
         if (spec.recordCallbacks) {
+          const from: Record<string, Json> = { id: query.from.id, name: query.from.name, is_bot: query.from.isBot ?? false };
+          if (query.from.username !== undefined) from.username = query.from.username;
           this.callbacksSeen.push({
             updateId: ctx.update.updateId,
             id: query.id,
             data: query.data,
-            from: { id: query.from.id, name: query.from.name, is_bot: query.from.isBot ?? false },
+            from,
             message: query.message ? wireCallbackMessage(query.message) : null,
           });
         }
