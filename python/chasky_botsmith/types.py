@@ -68,6 +68,10 @@ class User:
     name: str
     #: Sent in groups. None in a 1:1, where the sender is always a person.
     is_bot: bool | None = None
+    #: The person's handle inside the organization, sent only to an
+    #: organization bot and only when the person has one. None means "has
+    #: none", which is not the same as "": both arrive exactly as sent.
+    username: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -265,10 +269,12 @@ class BotIdentity:
 def _user(raw: dict[str, Any] | None) -> User:
     raw = raw or {}
     is_bot = raw.get("is_bot")
+    username = raw.get("username")
     return User(
         id=raw.get("id", ""),
         name=raw.get("name", ""),
         is_bot=is_bot if isinstance(is_bot, bool) else None,
+        username=username if isinstance(username, str) else None,
     )
 
 

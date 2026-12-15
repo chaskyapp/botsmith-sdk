@@ -118,16 +118,19 @@ class SDKBot:
             async def tapped(event: CallbackEvent) -> None:
                 query = event.callback_query
                 if spec.get("recordCallbacks"):
+                    from_user: dict[str, Any] = {
+                        "id": query.from_user.id,
+                        "name": query.from_user.name,
+                        "is_bot": query.from_user.is_bot is True,
+                    }
+                    if query.from_user.username is not None:
+                        from_user["username"] = query.from_user.username
                     self.callbacks_seen.append(
                         {
                             "updateId": event.update.update_id,
                             "id": query.id,
                             "data": query.data,
-                            "from": {
-                                "id": query.from_user.id,
-                                "name": query.from_user.name,
-                                "is_bot": query.from_user.is_bot is True,
-                            },
+                            "from": from_user,
                             "message": _wire_callback_message(query.message) if query.message else None,
                         }
                     )
