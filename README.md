@@ -264,6 +264,22 @@ like any `5xx`, and it can never post twice (G20).
 
 Each SDK names the three descriptions as constants, like the others.
 
+## Organization bots: the person's handle
+
+A bot that belongs to an organization reads, in `from.username`, the handle the
+person uses inside that organization. It arrives on what a person writes, on the
+message a reply quotes, and on a button tap. It is absent when the person has no
+handle, and it is never Chasky's global username. Personal bots never receive it,
+and mentions never carry it.
+
+| | TypeScript | Go | Python |
+|---|---|---|---|
+| The handle | `ctx.message.from.username` | `ev.Message.From.Username` (a `*string`) | `event.message.from_user.username` |
+| No handle | `undefined` | `nil` | `None` |
+
+Absent is not empty: a missing handle stays missing and `""` stays `""`, and a
+value the SDK finds odd is passed through as it arrived, never fixed (G9).
+
 ## Files
 
 A person can send a bot a document, a photo, a video, an audio or a voice

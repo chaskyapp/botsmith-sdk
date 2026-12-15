@@ -595,7 +595,8 @@ type UserID    = string;  // "bot:{uuid}" or the human's id
 type MessageID = string;
 type UpdateID  = number;  // the ONLY numeric one. See §9.
 
-interface BotUser    { id: UserID; name: string; isBot?: boolean }
+interface BotUser    { id: UserID; name: string; isBot?: boolean;
+                       username?: string }              // org bots: the person's handle there
 interface Chat       { id: ChatID; type: string; title?: string }   // type: "private" | "group" | anything later
 interface Mention    { userId: UserID; name: string }               // people only
 interface BotMessage { messageId: MessageID; from: BotUser; chat: Chat; date: Date; text: string;
@@ -734,7 +735,9 @@ to read in full before writing a bot.
 - **G8 — Clean cancellation.** `stop()` aborts the in-flight long poll; it does
   not wait up to 30 seconds for the server's deadline to expire.
 - **G9 — Identifiers are re-emitted exactly as received.** The SDK never converts
-  an id (§9).
+  an id (§9). The same holds for `from.username`, the handle an organization
+  bot reads: passed through as it arrived, and absent when the server sent
+  none, never `""`.
 - **G10 — What the SDK does not know still reaches the author.** An unknown
   `chat.type`, an unknown update kind or an unknown field is passed through,
   never rejected, dropped or turned into an error: the server adds them without
