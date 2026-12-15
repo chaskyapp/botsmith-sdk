@@ -267,10 +267,11 @@ Each SDK names the three descriptions as constants, like the others.
 ## Organization bots: the person's handle
 
 A bot that belongs to an organization reads, in `from.username`, the handle the
-person uses inside that organization. It arrives on what a person writes, on the
-message a reply quotes, and on a button tap. It is absent when the person has no
-handle, and it is never Chasky's global username. Personal bots never receive it,
-and mentions never carry it.
+person uses inside that organization. It arrives on what a person writes and on
+the message a reply quotes; the `user` of a `message_reaction` carries it too,
+in the update's raw form. It is absent when the person has no handle, and it is
+never Chasky's global username. Personal bots never receive it, so neither does
+a button tap, and mentions never carry it.
 
 | | TypeScript | Go | Python |
 |---|---|---|---|

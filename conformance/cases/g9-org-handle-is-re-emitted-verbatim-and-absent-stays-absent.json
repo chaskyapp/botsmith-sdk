@@ -3,7 +3,7 @@
   "contractVersion": "1.0",
   "guarantee": "G9",
   "title": "The username of a person in an organization bot's update reaches the handler as it arrived, and a missing one stays missing",
-  "why": "An organization bot receives from.username with the handle the person uses inside that organization, and only when the person has one. A bot greets, assigns or mentions people by that handle, so it is a string to repeat, not to fix: an SDK that lower-cases it, trims it or drops a value it finds odd names somebody else. Absent is not empty either: an SDK that fills a missing handle with \"\" makes a person without one look like a person with a blank one, and a bot that falls back to the display name for the first never does for the second.",
+  "why": "An organization bot receives from.username with the handle the person uses inside that organization, and only when the person has one. A bot greets, assigns or mentions people by that handle, so it is a string to repeat, not to fix: an SDK that lower-cases it, trims it or drops a value it finds odd names somebody else. Absent is not empty either: an SDK that fills a missing handle with \"\" makes a person without one look like a person with a blank one, and a bot that falls back to the display name for the first never does for the second. The server sends it on messages and quotes, not on taps; the case reads it through the callback handler because callbacksSeen is the assertion that records who an update came from, and every SDK decodes from with one function for messages, quotes and taps.",
   "bot": {
     "transport": "polling",
     "options": {
