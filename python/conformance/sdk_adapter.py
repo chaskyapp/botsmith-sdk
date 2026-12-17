@@ -97,7 +97,11 @@ class SDKBot:
             if spec.get("kind") == "noop":
                 return
             if document is not None:
-                await event.reply_document(document, caption=spec["replyDocument"].get("caption"))
+                await event.reply_document(
+                    document,
+                    caption=spec["replyDocument"].get("caption"),
+                    origin_update_id=spec.get("originUpdateId"),
+                )
                 return
             # No mentions at all when the message had none: the SDK must not
             # send the key empty (G12).
@@ -113,6 +117,7 @@ class SDKBot:
                 spec.get("replyText") or event.message.text,
                 mentions=mentions,
                 reply_markup=reply_markup,
+                origin_update_id=spec.get("originUpdateId"),
             )
 
         if spec.get("recordCallbacks") or spec.get("answerCallback") or spec.get("editCallback") is not None:

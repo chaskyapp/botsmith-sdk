@@ -35,6 +35,11 @@ export interface ReplyOptions {
   mentions?: Record<string, UserID>;
   /** Buttons under the reply, built with `inlineKeyboard` (G18). */
   replyMarkup?: InlineKeyboardMarkup;
+  /**
+   * The update this reply answers, for an organization bot. Never filled in
+   * from the event: leave it out and it is not sent.
+   */
+  originUpdateId?: number;
 }
 
 /** What a callback handler receives: a tap on one of the bot's buttons (G18). */
@@ -200,6 +205,7 @@ export function createBot(options: CreateBotOptions): Bot {
                 ...(replyOptions?.replyToMessageId ? { replyToMessageId: replyOptions.replyToMessageId } : {}),
                 ...(replyOptions?.mentions ? { mentions: replyOptions.mentions } : {}),
                 ...(replyOptions?.replyMarkup ? { replyMarkup: replyOptions.replyMarkup } : {}),
+                ...(replyOptions?.originUpdateId ? { originUpdateId: replyOptions.originUpdateId } : {}),
               },
               send,
             ),
@@ -218,6 +224,7 @@ export function createBot(options: CreateBotOptions): Bot {
                 ...(replyOptions?.replyToMessageId ? { replyToMessageId: replyOptions.replyToMessageId } : {}),
                 ...(replyOptions?.mentions ? { mentions: replyOptions.mentions } : {}),
                 ...(replyOptions?.replyMarkup ? { replyMarkup: replyOptions.replyMarkup } : {}),
+                ...(replyOptions?.originUpdateId ? { originUpdateId: replyOptions.originUpdateId } : {}),
               },
               send,
             ),

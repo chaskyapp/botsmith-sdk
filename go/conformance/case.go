@@ -75,6 +75,8 @@ type HandlerSpec struct {
 	// ReplyKeyboard: the text reply carries this keyboard, given in wire
 	// names and built with the SDK's helpers (G18).
 	ReplyKeyboard []wireButtonsRow `json:"replyKeyboard"`
+	// OriginUpdateID: the reply, text or document, carries this update id.
+	OriginUpdateID int64 `json:"originUpdateId"`
 	// RecordMessages: the text handler records each message it receives, in
 	// wire names, for assert.messagesSeen (G10).
 	RecordMessages bool `json:"recordMessages"`

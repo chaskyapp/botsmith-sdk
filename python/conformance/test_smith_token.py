@@ -11,7 +11,18 @@ import httpx
 
 from chasky_botsmith import Client
 from chasky_botsmith.files import InputFile
-from chasky_botsmith.errors import UsageError
+from chasky_botsmith import (
+    CHAT_ID_INVALID,
+    METHOD_NOT_SUPPORTED_FOR_SMITH,
+    METHOD_NOT_SUPPORTED_ON_SURFACE,
+    SMITH_ARCHIVED,
+    SMITH_CAPABILITY_NOT_GRANTED,
+    SMITH_LOOP_PAUSED,
+    SMITHS_DISABLED,
+    SMITHS_EXTERNAL_DISABLED,
+    SMITHS_NOT_AVAILABLE,
+)
+from chasky_botsmith.errors import APIError, UsageError, classify
 from chasky_botsmith.reactions import reaction_for
 from chasky_botsmith.redact import redact_text, token_segment
 
@@ -58,6 +69,58 @@ class SmithTokenTest(unittest.IsolatedAsyncioTestCase):
         for bad in ("0x1f44d", "\u202e", "a" * 17):
             with self.assertRaisesRegex(UsageError, "INVALID_CODE_POINT"):
                 reaction_for(SMITH, bad)
+
+    async def test_origin_update_id_goes_out_only_when_set(self) -> None:
+        # A number in JSON and a text field in the form; anything but a positive
+        # integer is refused before any request.
+        bodies: list[bytes] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            bodies.append(request.read())
+            return httpx.Response(200, json={"ok": True, "result": {"message_id": "m1", "chat": {"id": "x", "type": "group"}}})
+
+        http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        client = Client(SMITH, base_url="https://example.test/api/v1", http=http)
+        await client.send_message(chat_id="inbox:conv:c1", text="hi", origin_update_id=9007199254740993)
+        await client.send_message(chat_id="inbox:conv:c1", text="hi")
+        await client.send_message(chat_id="inbox:conv:c1", text="hi", origin_update_id=0)
+        await client.set_message_reaction(chat_id="inbox:conv:c1", message_id="m1", reaction="👍", origin_update_id=7)
+        await client.set_message_reaction(chat_id="inbox:conv:c1", message_id="m1", reaction="0x1F44D")
+        await client.send_document(
+            chat_id="inbox:conv:c1", document=InputFile.from_bytes(b"x", "a.txt"), origin_update_id=11
+        )
+        self.assertEqual(len(bodies), 6)
+        self.assertIn(b'"origin_update_id":9007199254740993', bodies[0].replace(b" ", b""))
+        self.assertNotIn(b"origin_update_id", bodies[1])
+        self.assertNotIn(b"origin_update_id", bodies[2])
+        self.assertIn(b'"origin_update_id":7', bodies[3].replace(b" ", b""))
+        self.assertIn("👍".encode(), bodies[3])
+        self.assertNotIn(b"origin_update_id", bodies[4])
+        self.assertIn("👍".encode(), bodies[4])
+        self.assertIn(b'name="origin_update_id"\r\n\r\n11\r\n', bodies[5])
+
+        for bad in (-1, 1.5, True, "5"):
+            with self.assertRaisesRegex(UsageError, "origin_update_id"):
+                await client.send_message(chat_id="x", text="hi", origin_update_id=bad)  # type: ignore[arg-type]
+            with self.assertRaisesRegex(UsageError, "origin_update_id"):
+                await client.set_message_reaction(chat_id="x", message_id="m", reaction="👍", origin_update_id=bad)  # type: ignore[arg-type]
+        self.assertEqual(len(bodies), 6, "a refused origin_update_id spends no request")
+
+    def test_smith_errors_are_business_errors(self) -> None:
+        # Never retried and never stops the bot (G7, section 10.2).
+        for code, description in (
+            (400, CHAT_ID_INVALID),
+            (400, METHOD_NOT_SUPPORTED_ON_SURFACE),
+            (400, METHOD_NOT_SUPPORTED_FOR_SMITH),
+            (403, SMITH_CAPABILITY_NOT_GRANTED),
+            (403, SMITH_LOOP_PAUSED),
+            (403, SMITHS_DISABLED),
+            (403, SMITHS_NOT_AVAILABLE),
+            (403, SMITHS_EXTERNAL_DISABLED),
+            (400, SMITH_ARCHIVED),
+        ):
+            self.assertEqual(classify(APIError(code, description, "send_message"), "call"), "business", description)
+        self.assertEqual(SMITH_LOOP_PAUSED, "SMITH_LOOP_PAUSED")
 
 
 if __name__ == "__main__":

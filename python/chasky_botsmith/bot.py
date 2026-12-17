@@ -46,8 +46,13 @@ class Event:
         reply_to_message_id: MessageID | None = None,
         mentions: Mapping[str, UserID] | None = None,
         reply_markup: InlineKeyboardMarkup | None = None,
+        origin_update_id: int | None = None,
     ) -> BotMessage:
         """Send to this update's chat with a managed Idempotency-Key.
+
+        ``origin_update_id`` is the update this reply answers, for an
+        organization bot. It is never filled in from the event: leave it out and
+        it is not sent.
 
         ``reply_markup`` is the buttons under the reply, built with
         ``inline_keyboard`` (G18).
@@ -62,6 +67,7 @@ class Event:
             reply_to_message_id=reply_to_message_id,
             mentions=mentions,
             reply_markup=reply_markup,
+            origin_update_id=origin_update_id,
             attempts=self._attempts,
             on_error=self._on_error,
         )
@@ -74,8 +80,11 @@ class Event:
         reply_to_message_id: MessageID | None = None,
         mentions: Mapping[str, UserID] | None = None,
         reply_markup: InlineKeyboardMarkup | None = None,
+        origin_update_id: int | None = None,
     ) -> BotMessage:
         """Send a file to this update's chat with a managed Idempotency-Key.
+
+        ``origin_update_id`` is as in ``reply``.
 
         A transient failure resends the whole file, read again from its start,
         under the same key; a 413 is not resent (G15).
@@ -89,6 +98,7 @@ class Event:
                 reply_to_message_id=reply_to_message_id,
                 mentions=mentions,
                 reply_markup=reply_markup,
+                origin_update_id=origin_update_id,
                 idempotency_key=key,
             )
 
@@ -410,6 +420,7 @@ async def _send_with_retry(
     reply_to_message_id: MessageID | None,
     mentions: Mapping[str, UserID] | None,
     reply_markup: InlineKeyboardMarkup | None,
+    origin_update_id: int | None,
     attempts: int,
     on_error: Callable[[BaseException], None],
 ) -> BotMessage:
@@ -428,6 +439,7 @@ async def _send_with_retry(
             reply_to_message_id=reply_to_message_id,
             mentions=mentions,
             reply_markup=reply_markup,
+            origin_update_id=origin_update_id,
             idempotency_key=key,
         )
 

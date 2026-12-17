@@ -60,6 +60,8 @@ export interface HandlerSpec {
   react?: string;
   /** The text reply carries this keyboard, in wire names, built with the SDK's helpers (G18). */
   replyKeyboard?: { text: string; callback_data?: string; url?: string }[][];
+  /** The reply, text or document, carries this update id as originUpdateId. */
+  originUpdateId?: number;
   /** The text handler records each message it receives, in wire names, for `messagesSeen` (G10). */
   recordMessages?: boolean;
   /** Register a callback handler that records what it received, for `callbacksSeen` (G18). */

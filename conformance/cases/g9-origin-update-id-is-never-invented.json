@@ -1,0 +1,109 @@
+{
+  "id": "g9-origin-update-id-is-never-invented",
+  "contractVersion": "1.0",
+  "guarantee": "G9",
+  "title": "Without an origin_update_id from the author, sendMessage carries none, not even from the event it answers",
+  "why": "The SDK does not guess which update a message answers: a bot that replies later, or to something else, would link its message to the wrong update. Left out, the field must not be on the wire at all, not as null and not as 0 (the server rejects a null, and ignores a 0 only by luck of today's implementation).",
+  "bot": {
+    "transport": "polling",
+    "token": "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "reply",
+      "replyText": "ok"
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "atria:channel:ch_7",
+                  "type": "group",
+                  "surface": "atria",
+                  "title": "Equipo"
+                },
+                "date": 1795800095,
+                "text": "hola"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/sendMessage",
+        "body": {
+          "chat_id": "atria:channel:ch_7",
+          "text": "ok",
+          "origin_update_id": "$absent"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": "r5",
+            "chat": {
+              "id": "atria:channel:ch_7",
+              "type": "group",
+              "surface": "atria",
+              "title": "Equipo"
+            },
+            "date": 1795800100,
+            "text": "ok"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": []
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

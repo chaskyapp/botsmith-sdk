@@ -1,0 +1,110 @@
+{
+  "id": "g9-origin-update-id-is-sent-on-a-reply-when-given",
+  "contractVersion": "1.0",
+  "guarantee": "G9",
+  "title": "An organization bot's origin_update_id travels as a number on sendMessage when the author gives it",
+  "why": "origin_update_id tells the server which update a smith's message answers. It is a positive int64 counter, so it must leave as a number (a string is refused) and exactly as given: an SDK that converts it, rounds it or sends it as text loses the link between the answer and its question.",
+  "bot": {
+    "transport": "polling",
+    "token": "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "reply",
+      "replyText": "ok",
+      "originUpdateId": 5
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "atria:channel:ch_7",
+                  "type": "group",
+                  "surface": "atria",
+                  "title": "Equipo"
+                },
+                "date": 1795800095,
+                "text": "hola"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/sendMessage",
+        "body": {
+          "chat_id": "atria:channel:ch_7",
+          "text": "ok",
+          "origin_update_id": 5
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": "r5",
+            "chat": {
+              "id": "atria:channel:ch_7",
+              "type": "group",
+              "surface": "atria",
+              "title": "Equipo"
+            },
+            "date": 1795800100,
+            "text": "ok"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": []
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

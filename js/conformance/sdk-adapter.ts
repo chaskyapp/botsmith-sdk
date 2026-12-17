@@ -84,7 +84,10 @@ class SdkBotUnderTest implements BotUnderTest {
       if (spec.kind === "noop") return;
       if (spec.replyDocument && documentPath) {
         const { fileName, caption } = spec.replyDocument;
-        await ctx.replyWithDocument(fileFromPath(documentPath, fileName), caption ? { caption } : {});
+        await ctx.replyWithDocument(fileFromPath(documentPath, fileName), {
+          ...(caption ? { caption } : {}),
+          ...(spec.originUpdateId ? { originUpdateId: spec.originUpdateId } : {}),
+        });
         return;
       }
       const mentions = spec.mentionBack
@@ -96,6 +99,7 @@ class SdkBotUnderTest implements BotUnderTest {
       await ctx.reply(spec.replyText ?? ctx.message.text, {
         ...(mentions ? { mentions } : {}),
         ...(replyMarkup ? { replyMarkup } : {}),
+        ...(spec.originUpdateId ? { originUpdateId: spec.originUpdateId } : {}),
       });
     });
 

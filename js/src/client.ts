@@ -73,6 +73,12 @@ export interface SendMessageParams {
    * would refuse it (G18); build it with `inlineKeyboard`.
    */
   replyMarkup?: InlineKeyboardMarkup | undefined;
+  /**
+   * The update this message answers. Only an organization bot uses it, and only
+   * when set: the SDK never fills it in from the event. A positive integer;
+   * `0` leaves it out, anything else is refused before any request.
+   */
+  originUpdateId?: number | undefined;
 }
 
 export interface SendDocumentParams {
@@ -85,6 +91,8 @@ export interface SendDocumentParams {
   mentions?: Record<string, UserID> | undefined;
   /** As in sendMessage. */
   replyMarkup?: InlineKeyboardMarkup | undefined;
+  /** As in sendMessage; it goes as a text field of the form. */
+  originUpdateId?: number | undefined;
 }
 
 export interface AnswerCallbackQueryParams {
@@ -146,6 +154,8 @@ export interface SetMessageReactionParams {
    * bot's reaction. Converted with `reactionKey` before sending (G17).
    */
   reaction: string;
+  /** As in sendMessage: the update this reaction answers. */
+  originUpdateId?: number | undefined;
 }
 
 /** A 1:1 wrapper over the four methods. No loop, no state beyond configuration. */
@@ -205,8 +215,10 @@ export class ChaskyBotClient {
     options: { idempotencyKey?: string | undefined; signal?: AbortSignal | undefined } = {},
   ): Promise<BotMessage> {
     if (!params.text) throw new ChaskyUsageError("sendMessage requires a non-empty text");
+    const origin = originUpdateId("sendMessage", params.originUpdateId);
     const body: Record<string, unknown> = { chat_id: params.chatId, text: params.text };
     if (params.replyToMessageId !== undefined) body["reply_to_message_id"] = params.replyToMessageId;
+    if (origin !== undefined) body["origin_update_id"] = origin;
     // Only when there is something to send: the server rejects a null (M1, G12).
     if (params.mentions && Object.keys(params.mentions).length > 0) body["mentions"] = params.mentions;
     if (params.replyMarkup !== undefined) {
@@ -241,8 +253,10 @@ export class ChaskyBotClient {
     }
     if (size <= 0) throw new ChaskyUsageError(`FILE_REQUIRED: ${params.document.fileName} is empty`);
     if (params.replyMarkup !== undefined) validateKeyboard(params.replyMarkup);
+    const origin = originUpdateId("sendDocument", params.originUpdateId);
 
     const fields: Record<string, string> = { chat_id: params.chatId };
+    if (origin !== undefined) fields["origin_update_id"] = String(origin);
     if (params.caption) fields["caption"] = params.caption;
     if (params.replyToMessageId !== undefined) fields["reply_to_message_id"] = params.replyToMessageId;
     // Only when there is something to send, as in sendMessage (G12).
@@ -314,9 +328,15 @@ export class ChaskyBotClient {
    */
   async setMessageReaction(params: SetMessageReactionParams, signal?: AbortSignal): Promise<true> {
     const reaction = reactionFor(this.token, params.reaction);
+    const origin = originUpdateId("setMessageReaction", params.originUpdateId);
     await this.call<true>(
       "setMessageReaction",
-      { chat_id: params.chatId, message_id: params.messageId, reaction },
+      {
+        chat_id: params.chatId,
+        message_id: params.messageId,
+        reaction,
+        ...(origin !== undefined ? { origin_update_id: origin } : {}),
+      },
       { signal },
     );
     return true;
@@ -561,6 +581,18 @@ export class ChaskyBotClient {
     }
     return envelope.result;
   }
+}
+
+/**
+ * origin_update_id is a positive integer, and 0 or undefined is "not set": the
+ * field is left out. Anything else is refused here, before any request.
+ */
+function originUpdateId(method: string, value: number | undefined): number | undefined {
+  if (value === undefined || value === 0) return undefined;
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new ChaskyUsageError(`${method}: originUpdateId must be a positive integer, got ${value}`);
+  }
+  return value;
 }
 
 function toUser(raw: WireUser | undefined): BotUser {

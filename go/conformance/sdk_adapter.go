@@ -124,14 +124,14 @@ func NewSDKBot(opts BotOptions) BotUnderTest {
 			return nil
 		}
 		if d := spec.ReplyDocument; d != nil {
-			_, err := e.ReplyDocument(ctx, document, chaskybot.DocumentOptions{Caption: d.Caption})
+			_, err := e.ReplyDocument(ctx, document, chaskybot.DocumentOptions{Caption: d.Caption, OriginUpdateID: spec.OriginUpdateID})
 			return err
 		}
 		text := spec.ReplyText
 		if text == "" {
 			text = e.Message.Text
 		}
-		var opts chaskybot.ReplyOptions
+		opts := chaskybot.ReplyOptions{OriginUpdateID: spec.OriginUpdateID}
 		if spec.MentionBack {
 			// Nil when the message mentioned no one: the field must not be sent.
 			for _, m := range e.Message.Mentions {

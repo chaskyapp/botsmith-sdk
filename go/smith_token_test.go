@@ -91,3 +91,75 @@ func TestReactionFor(t *testing.T) {
 		}
 	}
 }
+
+// origin_update_id goes out only when set, as a number in JSON and as a text
+// field in the form; a negative one is refused before any request.
+func TestOriginUpdateID(t *testing.T) {
+	var bodies []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		bodies = append(bodies, string(raw))
+		_, _ = w.Write([]byte(`{"ok":true,"result":true}`))
+	}))
+	defer server.Close()
+	c, err := NewClient(Options{Token: smithToken, BaseURL: server.URL, AllowInsecureTransport: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	_, _ = c.SendMessage(ctx, SendMessageParams{ChatID: "inbox:conv:c1", Text: "hi", OriginUpdateID: 9007199254740993})
+	_, _ = c.SendMessage(ctx, SendMessageParams{ChatID: "inbox:conv:c1", Text: "hi"})
+	_ = c.SetMessageReactionWith(ctx, "inbox:conv:c1", "m1", "👍", ReactionOptions{OriginUpdateID: 7})
+	_ = c.SetMessageReaction(ctx, "inbox:conv:c1", "m1", "👍")
+	_, _ = c.SendDocument(ctx, SendDocumentParams{ChatID: "inbox:conv:c1", Document: FileFromBytes("a.txt", []byte("x")), OriginUpdateID: 11})
+	if len(bodies) != 5 {
+		t.Fatalf("expected 5 requests, got %d", len(bodies))
+	}
+	for i, want := range []string{`"origin_update_id":9007199254740993`, "", `"origin_update_id":7`, ""} {
+		has := strings.Contains(bodies[i], "origin_update_id")
+		if want == "" && has || want != "" && !strings.Contains(bodies[i], want) {
+			t.Errorf("request %d = %s, want %q", i, bodies[i], want)
+		}
+	}
+	if !strings.Contains(bodies[3], `"reaction":"👍"`) {
+		t.Errorf("a smith reaction goes as the emoji, got %s", bodies[3])
+	}
+	if !strings.Contains(bodies[4], "name=\"origin_update_id\"\r\n\r\n11\r\n") {
+		t.Errorf("sendDocument must carry origin_update_id as a text field, got %s", bodies[4])
+	}
+
+	before := len(bodies)
+	if _, err := c.SendMessage(ctx, SendMessageParams{ChatID: "x", Text: "hi", OriginUpdateID: -1}); err == nil {
+		t.Error("a negative origin_update_id must be refused")
+	}
+	if err := c.SetMessageReactionWith(ctx, "x", "m", "👍", ReactionOptions{OriginUpdateID: -1}); err == nil {
+		t.Error("a negative origin_update_id must be refused on a reaction")
+	}
+	if _, err := c.SendDocument(ctx, SendDocumentParams{ChatID: "x", Document: FileFromBytes("a", []byte("x")), OriginUpdateID: -1}); err == nil {
+		t.Error("a negative origin_update_id must be refused on a document")
+	}
+	if len(bodies) != before {
+		t.Error("a refused origin_update_id must not spend a request")
+	}
+}
+
+// Every code an organization bot's server adds is a business error: never
+// retried and never stops the bot (G7, §10.2). A 403 stops a poll only.
+func TestSmithErrorsAreBusinessErrors(t *testing.T) {
+	for _, d := range []struct {
+		code        int
+		description string
+	}{
+		{400, DescChatIDInvalid}, {400, DescMethodNotSupportedOnSurface}, {400, DescMethodNotSupportedForSmith},
+		{403, DescSmithCapabilityNotGranted}, {403, DescSmithLoopPaused}, {403, DescSmithsDisabled},
+		{403, DescSmithsNotAvailable}, {403, DescSmithsExternalDisabled}, {400, DescSmithArchived},
+	} {
+		err := &APIError{Code: d.code, Description: d.description, Method: "sendMessage"}
+		if got := classify(err, sourceCall); got != classBusiness {
+			t.Errorf("%s: class %v, want business", d.description, got)
+		}
+	}
+	if DescSmithLoopPaused != "SMITH_LOOP_PAUSED" || DescChatIDInvalid != "CHAT_ID_INVALID" {
+		t.Error("description constants must be the server's strings")
+	}
+}

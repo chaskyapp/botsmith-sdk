@@ -48,6 +48,17 @@ MAX_CALLBACK_ANSWER_CHARACTERS = 200
 DEFAULT_BASE_URL = "https://apiserver.chasky.io/api/v1"
 
 
+def _origin_update_id(method: str, value: int | None) -> int | None:
+    """origin_update_id is a positive integer, and ``None`` or ``0`` is "not
+    set": the field is left out. Anything else is refused here, before any
+    request."""
+    if value is None or value == 0:
+        return None
+    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+        raise UsageError(f"{method}: origin_update_id must be a positive integer, got {value!r}")
+    return value
+
+
 class Client:
     """Safe to share; every method is a single request."""
 
@@ -127,8 +138,14 @@ class Client:
         idempotency_key: str | None = None,
         mentions: Mapping[str, UserID] | None = None,
         reply_markup: InlineKeyboardMarkup | None = None,
+        origin_update_id: int | None = None,
     ) -> BotMessage:
         """``mentions`` maps a name as it appears in ``text`` to a user id.
+
+        ``origin_update_id`` is the update this message answers. Only an
+        organization bot uses it, and only when set: the SDK never fills it in
+        from the event. A positive integer; ``0`` leaves it out, anything else
+        is refused before any request.
 
         ``reply_markup`` is the buttons under the message, built with
         ``inline_keyboard``; refused before any request when the server would
@@ -136,9 +153,12 @@ class Client:
         """
         if not text:
             raise UsageError("send_message requires a non-empty text")
+        origin = _origin_update_id("send_message", origin_update_id)
         body: dict[str, Any] = {"chat_id": chat_id, "text": text}
         if reply_to_message_id is not None:
             body["reply_to_message_id"] = reply_to_message_id
+        if origin is not None:
+            body["origin_update_id"] = origin
         # Only when there is something to send: the server rejects a null (G12).
         if mentions:
             body["mentions"] = dict(mentions)
@@ -158,6 +178,7 @@ class Client:
         idempotency_key: str | None = None,
         mentions: Mapping[str, UserID] | None = None,
         reply_markup: InlineKeyboardMarkup | None = None,
+        origin_update_id: int | None = None,
     ) -> BotMessage:
         """Send a file, streamed as multipart with its length (G15).
 
@@ -166,7 +187,8 @@ class Client:
         see. Each call reads ``document`` once from its start, so a retry with
         the same ``idempotency_key`` sends the whole file again. ``caption`` is
         up to 1024 characters, and ``mentions`` name people as they appear in it.
-        ``reply_markup`` is as in ``send_message``.
+        ``reply_markup`` and ``origin_update_id`` are as in ``send_message``; the
+        second goes as a text field of the form.
         """
         if document.size > MAX_DOCUMENT_BYTES:
             raise UsageError(
@@ -177,7 +199,10 @@ class Client:
             raise UsageError(f"FILE_REQUIRED: {document.file_name} is empty")
         if reply_markup is not None:
             validate_keyboard(reply_markup)
+        origin = _origin_update_id("send_document", origin_update_id)
         fields = {"chat_id": chat_id}
+        if origin is not None:
+            fields["origin_update_id"] = str(origin)
         if caption:
             fields["caption"] = caption
         if reply_to_message_id is not None:
@@ -265,7 +290,12 @@ class Client:
             before = page.messages[-1].message_id
 
     async def set_message_reaction(
-        self, *, chat_id: ChatID, message_id: MessageID, reaction: str
+        self,
+        *,
+        chat_id: ChatID,
+        message_id: MessageID,
+        reaction: str,
+        origin_update_id: int | None = None,
     ) -> bool:
         """Leave the bot's reaction on a message, replacing the one it had.
 
@@ -274,15 +304,17 @@ class Client:
 
         ``reaction`` is an emoji (``"👍"``), a canonical key (``"0x1F44D"``) or
         ``""``. It is converted with ``reaction_key`` here, and refused before
-        any request when it cannot be one (G17). An organization bot (a
+        any request when it cannot be one (G17). ``origin_update_id`` is as in
+        ``send_message``. An organization bot (a
         ``bsmt1_`` token) sends the emoji itself instead: its server rejects a
         ``0x`` key, so a canonical key is turned back into the emoji it names.
         """
         key = reaction_for(self._token, reaction)
-        await self._call(
-            "setMessageReaction",
-            {"chat_id": chat_id, "message_id": message_id, "reaction": key},
-        )
+        body: dict[str, Any] = {"chat_id": chat_id, "message_id": message_id, "reaction": key}
+        origin = _origin_update_id("set_message_reaction", origin_update_id)
+        if origin is not None:
+            body["origin_update_id"] = origin
+        await self._call("setMessageReaction", body)
         return True
 
     async def edit_message_text(

@@ -144,3 +144,35 @@ const (
 	// Idempotency-Key like any 5xx (G20).
 	DescBotToBotUnavailable = "BOT_TO_BOT_UNAVAILABLE"
 )
+
+// Descriptions an organization bot's server adds. Like the rest, they are for
+// logs and for the author's own branching: the SDK decides by Code, and every
+// one of these is a business error that is never retried.
+const (
+	// DescChatIDInvalid is a 400: the chat id is not an organization bot's
+	// <surface>:<type>:<id>. A raw id and the old botdm: form are both refused.
+	// Take the id from an update and send it back as it came.
+	DescChatIDInvalid = "CHAT_ID_INVALID"
+	// DescMethodNotSupportedOnSurface is a 400: the method is not supported on
+	// the surface the chat belongs to.
+	DescMethodNotSupportedOnSurface = "METHOD_NOT_SUPPORTED_ON_SURFACE"
+	// DescMethodNotSupportedForSmith is a 400: the method is not supported for
+	// organization bots.
+	DescMethodNotSupportedForSmith = "METHOD_NOT_SUPPORTED_FOR_SMITH"
+	// DescSmithCapabilityNotGranted is a 403: the bot has not been granted the
+	// capability the call needs.
+	DescSmithCapabilityNotGranted = "SMITH_CAPABILITY_NOT_GRANTED"
+	// DescSmithLoopPaused is a 403: the bot wrote five messages in a row in a
+	// chat where no member wrote. A member writing releases it, and so do 24
+	// hours. It has no RetryAfter and is never retried; the bot lives on.
+	DescSmithLoopPaused = "SMITH_LOOP_PAUSED"
+	// DescSmithsDisabled is a 403: organization bots are disabled.
+	DescSmithsDisabled = "SMITHS_DISABLED"
+	// DescSmithsNotAvailable is a 403: organization bots are not available.
+	DescSmithsNotAvailable = "SMITHS_NOT_AVAILABLE"
+	// DescSmithsExternalDisabled is a 403: external organization bots are
+	// disabled.
+	DescSmithsExternalDisabled = "SMITHS_EXTERNAL_DISABLED"
+	// DescSmithArchived is a 400: the bot is archived.
+	DescSmithArchived = "SMITH_ARCHIVED"
+)

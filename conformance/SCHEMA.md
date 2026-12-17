@@ -152,6 +152,7 @@ function. The vocabulary is deliberately tiny; grow it only when a case needs it
 | `readHistory` | `{ "limit": N }`: on each text, the handler reads the chat's whole history with the SDK's page iterator, pages of `N`, and records every message id it yielded, for `assert.historySeen` (G16) |
 | `react` | on each text, the handler reacts to that message with this string through the SDK's reaction shortcut, exactly as an author would write it: an emoji or a key (G17) |
 | `replyKeyboard` | rows of buttons in wire names, `[[{ "text", "callback_data" } \| { "text", "url" }]]`: the text reply carries this keyboard, built with the SDK's keyboard helpers exactly as an author would. A keyboard the SDK refuses fails the handler before any request (G18) |
+| `originUpdateId` | the reply, text or document, carries this update id as `origin_update_id`, through the SDK's reply options. Absent, nothing is passed |
 | `recordMessages` | the text handler records each message it receives, for `assert.messagesSeen`. Only messages that reach the text handler are recorded: one with attachments goes to the attachment handler, so a Maildesk message that only says `has_attachments` (empty text, no files) is recorded here |
 | `recordCallbacks` | registers a callback handler that records each tap it received, for `assert.callbacksSeen` (G18) |
 | `answerCallback` | `{ "text"?, "showAlert"? }`: registers a callback handler that answers each tap once, with the SDK's answer shortcut (G18) |
