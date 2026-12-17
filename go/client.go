@@ -620,7 +620,7 @@ func (c *Client) call(ctx context.Context, method string, body any, headers map[
 // size, sent as Content-Length.
 func (c *Client) send(ctx context.Context, client *http.Client, method string, body io.Reader, length int64,
 	contentType string, headers map[string]string, out any) error {
-	endpoint := c.baseURL + "/bot" + c.token + "/" + method
+	endpoint := c.baseURL + "/" + tokenSegment(c.token) + "/" + method
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, body)
 	if err != nil {

@@ -8,6 +8,15 @@ import type { ConformanceCase, Failure, Json } from "./types.js";
 /** Fixed test credential. Never a real token; cases refer to it as {token}. */
 export const TEST_TOKEN = "bot:b1:" + "0".repeat(64);
 
+/**
+ * The credential a case runs with: the one it names in `bot.token`, else the
+ * personal TEST_TOKEN. An organization bot's token is the same kind of fixed,
+ * fake value (see SCHEMA.md).
+ */
+function tokenOf(testCase: ConformanceCase): string {
+  return testCase.bot?.token || TEST_TOKEN;
+}
+
 const DEFAULT_TIMEOUT_MS = 5000;
 /** After the exchanges run out, how long to watch for a request that should not come. */
 const IDLE_GRACE_MS = 200;
@@ -58,7 +67,7 @@ export async function runCase(
   try {
     bot = factory.create({
       baseUrl: server.baseUrl,
-      token: TEST_TOKEN,
+      token: tokenOf(testCase),
       limit: testCase.bot?.options?.limit,
       timeoutSeconds: testCase.bot?.options?.timeoutSeconds,
       handler: testCase.bot?.handler ?? { kind: "noop" },
@@ -262,7 +271,7 @@ function checkRequests(testCase: ConformanceCase, server: FakeServer): Failure[]
     // separately so a query can be partially matched like a body.
     const [actualPath, actualQuery = ""] = actual.path.split("?");
     if (expected.path) {
-      const want = expected.path.replaceAll("{token}", TEST_TOKEN);
+      const want = expected.path.replaceAll("{token}", tokenOf(testCase));
       if (want !== actualPath) {
         note(i + 1, `expected path ${redact(want)}, got ${redact(actualPath!)}`);
       }
@@ -393,7 +402,7 @@ function checkAssertions(testCase: ConformanceCase, bot: BotUnderTest, lifecycle
       );
     }
     if (expected.notContains) {
-      const needle = expected.notContains.replaceAll("{token}", TEST_TOKEN);
+      const needle = expected.notContains.replaceAll("{token}", tokenOf(testCase));
       if (actual.message.includes(needle)) {
         failures.push(
           failure(
@@ -470,7 +479,7 @@ function describeExpected(expected: { method?: string; path?: string }): string 
 
 /** The runner prints paths, and paths carry the token. Redact before printing. */
 function redact(text: string): string {
-  return text.replaceAll(TEST_TOKEN, "<TOKEN>").replace(/\/bot[^/]+\//, "/bot<TOKEN>/");
+  return text.replaceAll(TEST_TOKEN, "<TOKEN>").replace(/\/(?:bot|bsmt1_)[^/]+\//, "/<TOKEN>/");
 }
 
 function describe(error: unknown): string {

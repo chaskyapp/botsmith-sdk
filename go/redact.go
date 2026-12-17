@@ -15,13 +15,33 @@ import (
 
 const redacted = "<REDACTED>"
 
-// Catches a token other than the configured one, e.g. after a rotation.
-var botPath = regexp.MustCompile(`/bot[^/\s]+`)
+// SmithTokenPrefix starts every organization bot's token (bsmt1_ plus 32 hex,
+// an underscore and 43 base64url characters). The server sends a path segment
+// to the organization-bot resolver only when it starts with it.
+const SmithTokenPrefix = "bsmt1_"
+
+// tokenSegment is the path segment the token travels as: a personal token
+// goes after "bot", an organization bot's token goes as it is. Prefixing the
+// second one reads as a malformed personal token and the bot never connects.
+func tokenSegment(token string) string {
+	if strings.HasPrefix(token, SmithTokenPrefix) {
+		return token
+	}
+	return "bot" + token
+}
+
+// Catch a token other than the configured one, e.g. after a rotation. The
+// second one is an organization bot's segment, which has no bot prefix.
+var (
+	botPath   = regexp.MustCompile(`/bot[^/\s]+`)
+	smithPath = regexp.MustCompile(`(?i)/bsmt1_[^/\s]+`)
+)
 
 func redactText(text, token string) string {
 	if token != "" {
 		text = strings.ReplaceAll(text, token, redacted)
 	}
+	text = smithPath.ReplaceAllString(text, "/"+SmithTokenPrefix+redacted)
 	return botPath.ReplaceAllString(text, "/bot"+redacted)
 }
 

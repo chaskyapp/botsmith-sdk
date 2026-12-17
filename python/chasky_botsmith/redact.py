@@ -15,13 +15,31 @@ import re
 
 REDACTED = "<REDACTED>"
 
-#: Catches a token other than the configured one, e.g. after a rotation.
+#: Starts every organization bot's token. The server sends a path segment to
+#: the organization-bot resolver only when it starts with this.
+SMITH_TOKEN_PREFIX = "bsmt1_"
+
+
+def token_segment(token: str) -> str:
+    """The path segment the token travels as.
+
+    A personal token goes after ``bot``; an organization bot's token goes as it
+    is. Prefixing the second one reads as a malformed personal token on the
+    server and the bot never connects.
+    """
+    return token if token.startswith(SMITH_TOKEN_PREFIX) else f"bot{token}"
+
+
+#: Catch a token other than the configured one, e.g. after a rotation.
 _BOT_PATH = re.compile(r"/bot[^/\s]+")
+#: An organization bot's segment has no ``bot`` prefix.
+_SMITH_PATH = re.compile(r"/bsmt1_[^/\s]+", re.IGNORECASE)
 
 
 def redact_text(text: str, token: str) -> str:
     if token:
         text = text.replace(token, REDACTED)
+    text = _SMITH_PATH.sub(f"/{SMITH_TOKEN_PREFIX}{REDACTED}", text)
     return _BOT_PATH.sub(f"/bot{REDACTED}", text)
 
 

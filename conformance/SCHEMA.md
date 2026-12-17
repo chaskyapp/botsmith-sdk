@@ -15,6 +15,7 @@ runner reads the same file and no runner may contain case-specific logic.
 
   "bot": {
     "transport": "polling",
+    "token":     "bsmt1_…",     // optional: an organization bot's token
     "options":   { "limit": 50, "timeoutSeconds": 25 },
     "handler":   { "kind": "reply", "throwOnUpdateIds": [6] }
   },
@@ -54,6 +55,15 @@ the format work:
    exhaustiveness still catches a bot that should have stopped and did not. **The
    presence or absence of `repeat` is how a case declares whether the bot is
    supposed to survive it.**
+
+### The token of a case
+
+A case runs with the runner's fixed personal test token unless it names its
+own in `bot.token`. `{token}` in a path or in `notContains` stands for
+whichever one the case runs with. A personal token travels after `bot`, so its
+paths read `/bot{token}/getUpdates`; an organization bot's token (`bsmt1_…`) is
+its own path segment, so its paths read `/{token}/getUpdates`. The value is a
+fixed, fake credential, never a real one.
 
 ### `expect`
 

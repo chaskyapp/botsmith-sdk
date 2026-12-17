@@ -15,7 +15,7 @@ from .errors import APIError, DownloadError, TransportError, UsageError
 from .files import MAX_DOCUMENT_BYTES, InputFile, mentions_field, multipart_body
 from .keyboard import validate_keyboard
 from .reactions import reaction_key
-from .redact import redact_exception
+from .redact import redact_exception, token_segment
 from .types import (
     Attachment,
     BotCommand,
@@ -499,7 +499,7 @@ class Client:
         content: AsyncIterator[bytes] | None = None,
     ) -> Any:
         """POST ``body`` as JSON, or ``content`` as a prepared body."""
-        url = f"{self._base_url}/bot{self._token}/{method}"
+        url = f"{self._base_url}/{token_segment(self._token)}/{method}"
         try:
             if content is not None:
                 response = await self._http.post(url, content=content, headers=headers)

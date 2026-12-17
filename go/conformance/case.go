@@ -178,6 +178,10 @@ type Case struct {
 			TimeoutSeconds int `json:"timeoutSeconds"`
 		} `json:"options"`
 		Handler HandlerSpec `json:"handler"`
+		// Token is the credential the case runs with; empty means the
+		// personal test token. {token} in a path or a notContains stands for
+		// it, so an organization bot's case can name a bsmt1_ token.
+		Token string `json:"token"`
 		// StartTwice asks the runner to call Start a second time (G1).
 		StartTwice bool `json:"startTwice"`
 	} `json:"bot"`

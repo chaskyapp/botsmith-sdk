@@ -139,6 +139,11 @@ export interface ConformanceCase {
     transport: "polling";
     options?: { limit?: number; timeoutSeconds?: number };
     handler: HandlerSpec;
+    /**
+     * The credential the case runs with; absent means the personal test token.
+     * `{token}` in a path or a notContains stands for it.
+     */
+    token?: string;
     /** Call start() a second time after the first succeeds (G1). */
     startTwice?: boolean;
   };

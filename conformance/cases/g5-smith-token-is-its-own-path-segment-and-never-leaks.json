@@ -1,0 +1,60 @@
+{
+  "id": "g5-smith-token-is-its-own-path-segment-and-never-leaks",
+  "contractVersion": "1.0",
+  "guarantee": "G5",
+  "title": "An organization bot's token travels as its own path segment, with no bot prefix, and a transport error carrying the URL reaches the author without it",
+  "why": "The server sends a path segment to the organization-bot resolver only when it starts with bsmt1_. An SDK that prepends bot to every token, as it does for a personal one, sends botbsmt1_..., which the server reads as a malformed personal token: the bot never gets a single update and the 401 gives no hint why. The token also travels in the path, so the HTTP client embeds it in its OWN errors, and a redaction that only knows the bot prefix lets an organization bot's credential into a log. The runner passes the case's own token; the first poll fails with the URL inside the error to prove the redaction too.",
+  "bot": {
+    "transport": "polling",
+    "token": "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "reply"
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "transportError": "dial tcp: connection refused: {url}"
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": [
+      {
+        "notContains": "{token}"
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 5000
+  }
+}

@@ -10,12 +10,29 @@
  */
 
 const REDACTED = "<REDACTED>";
-/** Catches a token other than the configured one, e.g. after a rotation. */
+/**
+ * Starts every organization bot's token. The server sends a path segment to the
+ * organization-bot resolver only when it starts with this.
+ */
+export const SMITH_TOKEN_PREFIX = "bsmt1_";
+
+/**
+ * The path segment the token travels as: a personal token goes after `bot`, an
+ * organization bot's token goes as it is. Prefixing the second one reads as a
+ * malformed personal token on the server and the bot never connects.
+ */
+export function tokenSegment(token: string): string {
+  return token.startsWith(SMITH_TOKEN_PREFIX) ? token : `bot${token}`;
+}
+
+/** Catch a token other than the configured one, e.g. after a rotation. */
 const BOT_PATH = /\/bot[^/\s]+/g;
+/** An organization bot's segment has no `bot` prefix. */
+const SMITH_PATH = /\/bsmt1_[^/\s]+/gi;
 
 export function redactText(text: string, token: string): string {
   const withoutToken = token ? text.split(token).join(REDACTED) : text;
-  return withoutToken.replace(BOT_PATH, `/bot${REDACTED}`);
+  return withoutToken.replace(SMITH_PATH, `/${SMITH_TOKEN_PREFIX}${REDACTED}`).replace(BOT_PATH, `/bot${REDACTED}`);
 }
 
 /**

@@ -3,7 +3,7 @@ import { ChaskyApiError, ChaskyDownloadError, ChaskyTransportError, ChaskyUsageE
 import { MAX_DOCUMENT_BYTES, multipartBody, type InputFile } from "./files.js";
 import { fromWireKeyboard, toWireKeyboard, validateKeyboard } from "./keyboard.js";
 import { reactionKey } from "./reactions.js";
-import { redactError } from "./redact.js";
+import { redactError, tokenSegment } from "./redact.js";
 import type {
   Attachment,
   BotCommand,
@@ -518,7 +518,7 @@ export class ChaskyBotClient {
     body: unknown,
     options: { headers?: Record<string, string>; signal?: AbortSignal | undefined },
   ): Promise<T> {
-    const url = `${this.baseUrl}/bot${this.token}/${method}`;
+    const url = `${this.baseUrl}/${tokenSegment(this.token)}/${method}`;
     // A stream is a prepared body (sendDocument); anything else is JSON.
     const streamed = body instanceof ReadableStream;
     let response: Response;
