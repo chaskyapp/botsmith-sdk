@@ -9,6 +9,11 @@ import (
 // contract: a real chat id carries the "bot:" prefix twice, so anything that
 // "understands" the format well enough to split it apart breaks on a live
 // server. An id is an opaque label.
+//
+// That includes an organization bot's chat id, which the server shapes as
+// <surface>:<type>:<id> (atria:channel:…, inbox:conv:…, maildesk:ticket:…).
+// Take it from an update and send it back as it came: building one from a raw
+// id is answered 400 CHAT_ID_INVALID.
 type (
 	ChatID    = string
 	UserID    = string
@@ -29,13 +34,21 @@ type User struct {
 	// organization bot and only when the person has one. nil means "has none",
 	// which is not the same as "": both reach the bot exactly as they arrived.
 	Username *string
+	// Email is the sender's address, sent only to an organization bot and only
+	// for a Maildesk ticket. nil means "not said", like Username.
+	Email *string
 }
 
 type Chat struct {
 	ID ChatID
-	// Type is `private` or `group` today. A string on purpose: a value this
-	// version does not know is passed through, never rejected (G10).
+	// Type is `private` or `group` for a personal bot; an organization bot also
+	// sees `thread`, `conversation` and `ticket`. A string on purpose: a value
+	// this version does not know is passed through, never rejected (G10).
 	Type string
+	// Surface is where the chat lives (`atria`, `inbox` or `maildesk`), sent
+	// only to an organization bot; empty when absent. A string on purpose, as
+	// Type is (G10).
+	Surface string
 	// Title is the group's name; only groups have one.
 	Title string
 }
@@ -94,6 +107,17 @@ type Message struct {
 	// messages: a sent message, its history, and the message of a
 	// CallbackQuery (G18). Nil when it has none.
 	ReplyMarkup *InlineKeyboardMarkup
+	// InboxID is the inbox the message belongs to, sent only to an
+	// organization bot; empty when absent. Opaque (G9).
+	InboxID string
+	// IsNote is true for an internal note of an organization's inbox or
+	// ticket; false when the server did not say so.
+	IsNote bool
+	// HasAttachments is true when a Maildesk message has attachments the server
+	// does not list. Such a message can arrive with an empty Text and no
+	// Attachments: it reaches the text handler, not the attachment handler,
+	// because there is no file to give that one. False when absent.
+	HasAttachments bool
 }
 
 // CallbackQuery is a person tapping a callback button of one of the bot's
@@ -215,12 +239,18 @@ type wireUser struct {
 	Name     string  `json:"name"`
 	IsBot    *bool   `json:"is_bot"`
 	Username *string `json:"username"`
+	Email    *string `json:"email"`
 }
 
 type wireChat struct {
-	ID    string `json:"id"`
-	Type  string `json:"type"`
-	Title string `json:"title"`
+	ID      string `json:"id"`
+	Type    string `json:"type"`
+	Title   string `json:"title"`
+	Surface string `json:"surface"`
+}
+
+func (c wireChat) toChat() Chat {
+	return Chat{ID: c.ID, Type: c.Type, Title: c.Title, Surface: c.Surface}
 }
 
 type wireMemberState struct {
@@ -256,7 +286,10 @@ type wireMessage struct {
 		From      *wireUser `json:"from"`
 		Text      string    `json:"text"`
 	} `json:"reply_to_message"`
-	ReplyMarkup *wireKeyboard `json:"reply_markup"`
+	ReplyMarkup    *wireKeyboard `json:"reply_markup"`
+	InboxID        string        `json:"inbox_id"`
+	IsNote         bool          `json:"is_note"`
+	HasAttachments bool          `json:"has_attachments"`
 }
 
 type wireChatHistory struct {
@@ -296,7 +329,7 @@ func (u wireUpdate) toUpdate(raw json.RawMessage) Update {
 	out := Update{ID: u.UpdateID, Message: u.Message.toMessage(), Raw: raw}
 	if m := u.MyChatMember; m != nil {
 		out.MyChatMember = &ChatMemberUpdated{
-			Chat:     Chat{ID: m.Chat.ID, Type: m.Chat.Type, Title: m.Chat.Title},
+			Chat:     m.Chat.toChat(),
 			From:     m.From.toUser(),
 			Date:     time.Unix(m.Date, 0).UTC(),
 			OldState: ChatMemberState(m.OldState),
@@ -313,7 +346,7 @@ func (u *wireUser) toUser() User {
 	if u == nil {
 		return User{}
 	}
-	return User{ID: u.ID, Name: u.Name, IsBot: u.IsBot, Username: u.Username}
+	return User{ID: u.ID, Name: u.Name, IsBot: u.IsBot, Username: u.Username, Email: u.Email}
 }
 
 type wireIdentity struct {
@@ -329,10 +362,14 @@ func (m *wireMessage) toMessage() *Message {
 	}
 	out := &Message{
 		ID:   m.MessageID,
-		Chat: Chat{ID: m.Chat.ID, Type: m.Chat.Type, Title: m.Chat.Title},
+		Chat: m.Chat.toChat(),
 		From: m.From.toUser(),
 		Date: time.Unix(m.Date, 0).UTC(),
 		Text: m.Text,
+
+		InboxID:        m.InboxID,
+		IsNote:         m.IsNote,
+		HasAttachments: m.HasAttachments,
 	}
 	out.Mentioned = m.Mentioned
 	for _, mention := range m.Mentions {

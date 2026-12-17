@@ -87,9 +87,29 @@ func RunCase(c Case, factory Factory) []Failure {
 	failures = append(failures, checkAssertions(c, bot, secondStartRejected, stopDuration)...)
 	failures = append(failures, checkAttachmentsSeen(c, bot, fake.BaseURL())...)
 	failures = append(failures, checkHistorySeen(c, bot)...)
+	failures = append(failures, checkMessagesSeen(c, bot)...)
 	failures = append(failures, checkCallbacksSeen(c, bot)...)
 	failures = append(failures, checkCommandsSeen(c, bot)...)
 	return failures
+}
+
+// checkMessagesSeen compares exactly and in order: a dropped, renamed or
+// invented field of a message is the defect this assertion exists to catch.
+func checkMessagesSeen(c Case, bot BotUnderTest) []Failure {
+	if c.Assert.MessagesSeen == nil {
+		return nil
+	}
+	actual := []any{}
+	if recorder, ok := bot.(MessageRecorder); ok {
+		actual = recorder.MessagesSeen()
+	}
+	want := canonicalJSON(c.Assert.MessagesSeen)
+	encoded, _ := json.Marshal(actual)
+	got := canonicalJSON(encoded)
+	if want == got {
+		return nil
+	}
+	return []Failure{{Where: "assert.messagesSeen", Detail: fmt.Sprintf("expected %s, got %s", want, got)}}
 }
 
 // checkCallbacksSeen compares exactly and in order: a dropped or renamed field

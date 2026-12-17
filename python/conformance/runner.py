@@ -147,6 +147,7 @@ async def run_case(
         failures.extend(_check_assertions(case, bot, second_start_rejected, stop_duration))
         failures.extend(_check_attachments_seen(case, bot, base_url))
         failures.extend(_check_history_seen(case, bot))
+        failures.extend(_check_messages_seen(case, bot))
         failures.extend(_check_callbacks_seen(case, bot))
         failures.extend(_check_commands_seen(case, bot))
     return failures
@@ -174,6 +175,18 @@ def _check_history_seen(case: dict[str, Any], bot: BotUnderTest) -> list[Failure
     if expected == actual:
         return []
     return [Failure("assert.historySeen", f"expected {expected}, got {actual}")]
+
+
+def _check_messages_seen(case: dict[str, Any], bot: BotUnderTest) -> list[Failure]:
+    """Exact, in order: a dropped, renamed or invented field of a message is the defect."""
+    want = case.get("assert", {}).get("messagesSeen")
+    if want is None:
+        return []
+    expected = _canonical(want)
+    actual = _canonical(getattr(bot, "messages_seen", []))
+    if expected == actual:
+        return []
+    return [Failure("assert.messagesSeen", f"expected {expected}, got {actual}")]
 
 
 def _check_callbacks_seen(case: dict[str, Any], bot: BotUnderTest) -> list[Failure]:

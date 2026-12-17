@@ -42,6 +42,13 @@ type HistoryRecorder interface {
 	HistorySeen() []any
 }
 
+// MessageRecorder is implemented by a bot whose text handler records each
+// message it received, translated back into wire names (SCHEMA.md,
+// messagesSeen).
+type MessageRecorder interface {
+	MessagesSeen() []any
+}
+
 // CallbackRecorder is implemented by a bot whose callback handler records
 // what it received, translated back into wire names (SCHEMA.md,
 // callbacksSeen).

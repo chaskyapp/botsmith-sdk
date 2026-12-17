@@ -75,6 +75,9 @@ type HandlerSpec struct {
 	// ReplyKeyboard: the text reply carries this keyboard, given in wire
 	// names and built with the SDK's helpers (G18).
 	ReplyKeyboard []wireButtonsRow `json:"replyKeyboard"`
+	// RecordMessages: the text handler records each message it receives, in
+	// wire names, for assert.messagesSeen (G10).
+	RecordMessages bool `json:"recordMessages"`
 	// RecordCallbacks registers a callback handler that records what it
 	// received (G18).
 	RecordCallbacks bool `json:"recordCallbacks"`
@@ -149,6 +152,9 @@ type Assertions struct {
 	AttachmentsSeen json.RawMessage `json:"attachmentsSeen"`
 	// HistorySeen: every history read, in order, compared exactly (G16).
 	HistorySeen json.RawMessage `json:"historySeen"`
+	// MessagesSeen: every message the text handler received, in order,
+	// compared exactly (G10).
+	MessagesSeen json.RawMessage `json:"messagesSeen"`
 	// CallbacksSeen: every run of the callback handler, in order, compared
 	// exactly (G18).
 	CallbacksSeen json.RawMessage `json:"callbacksSeen"`

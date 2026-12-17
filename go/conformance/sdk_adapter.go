@@ -26,6 +26,7 @@ type sdkBot struct {
 	warns         []string
 	seen          []any
 	history       []any
+	messages      []any
 	callbacks     []any
 	commands      []any
 	scratch       string
@@ -88,6 +89,9 @@ func NewSDKBot(opts BotOptions) BotUnderTest {
 			if thrown == id {
 				return fmt.Errorf("handler failed on update %d", id)
 			}
+		}
+		if spec.RecordMessages {
+			s.recordMessage(id, e.Message)
 		}
 		if h := spec.ReadHistory; h != nil {
 			messageIds := []string{}
@@ -314,6 +318,48 @@ func (s *sdkBot) AttachmentsSeen() []any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]any{}, s.seen...)
+}
+
+func (s *sdkBot) MessagesSeen() []any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]any{}, s.messages...)
+}
+
+// recordMessage translates what the handler received back into wire names, so
+// the case compares one shape across languages (SCHEMA.md, messagesSeen). An
+// optional field is in the record only when the SDK exposes it.
+func (s *sdkBot) recordMessage(updateID int64, m *chaskybot.Message) {
+	chat := map[string]any{"id": m.Chat.ID, "type": m.Chat.Type}
+	if m.Chat.Title != "" {
+		chat["title"] = m.Chat.Title
+	}
+	if m.Chat.Surface != "" {
+		chat["surface"] = m.Chat.Surface
+	}
+	from := map[string]any{"id": m.From.ID, "name": m.From.Name}
+	if m.From.IsBot != nil {
+		from["is_bot"] = *m.From.IsBot
+	}
+	if m.From.Username != nil {
+		from["username"] = *m.From.Username
+	}
+	if m.From.Email != nil {
+		from["email"] = *m.From.Email
+	}
+	record := map[string]any{"updateId": updateID, "text": m.Text, "chat": chat, "from": from}
+	if m.InboxID != "" {
+		record["inbox_id"] = m.InboxID
+	}
+	if m.IsNote {
+		record["is_note"] = true
+	}
+	if m.HasAttachments {
+		record["has_attachments"] = true
+	}
+	s.mu.Lock()
+	s.messages = append(s.messages, record)
+	s.mu.Unlock()
 }
 
 func (s *sdkBot) HistorySeen() []any {

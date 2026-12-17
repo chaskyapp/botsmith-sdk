@@ -565,11 +565,15 @@ function toUser(raw: WireUser | undefined): BotUser {
   const user: BotUser = { id: raw?.id ?? "", name: raw?.name ?? "" };
   if (typeof raw?.is_bot === "boolean") user.isBot = raw.is_bot;
   if (typeof raw?.username === "string") user.username = raw.username;
+  if (typeof raw?.email === "string") user.email = raw.email;
   return user;
 }
 
 function toChat(raw: WireChat): Chat {
-  return raw.title === undefined ? { id: raw.id, type: raw.type } : { id: raw.id, type: raw.type, title: raw.title };
+  const chat: Chat = { id: raw.id, type: raw.type };
+  if (raw.title !== undefined) chat.title = raw.title;
+  if (typeof raw.surface === "string") chat.surface = raw.surface;
+  return chat;
 }
 
 function toBotMessage(raw: WireBotMessage): BotMessage {
@@ -590,6 +594,9 @@ function toBotMessage(raw: WireBotMessage): BotMessage {
   if (reply) message.replyToMessage = { messageId: reply.message_id, from: toUser(reply.from), text: reply.text ?? "" };
   const markup = fromWireKeyboard(raw.reply_markup);
   if (markup) message.replyMarkup = markup;
+  if (typeof raw.inbox_id === "string") message.inboxId = raw.inbox_id;
+  if (raw.is_note) message.isNote = true;
+  if (raw.has_attachments) message.hasAttachments = true;
   return message;
 }
 

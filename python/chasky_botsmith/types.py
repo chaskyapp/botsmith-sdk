@@ -72,16 +72,24 @@ class User:
     #: organization bot and only when the person has one. None means "has
     #: none", which is not the same as "": both arrive exactly as sent.
     username: str | None = None
+    #: The sender's address, sent only to an organization bot and only for a
+    #: Maildesk ticket. None when not said.
+    email: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class Chat:
     id: ChatID
-    #: "private" or "group" today. A plain str on purpose: a value this version
-    #: does not know must still decode (G10).
+    #: "private" or "group" for a personal bot; an organization bot also sees
+    #: "thread", "conversation" and "ticket". A plain str on purpose: a value
+    #: this version does not know must still decode (G10).
     type: str
     #: Groups only.
     title: str | None = None
+    #: Where the chat lives ("atria", "inbox" or "maildesk"), sent only to an
+    #: organization bot. A plain str on purpose, like ``type`` (G10). None when
+    #: not said.
+    surface: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,6 +204,16 @@ class BotMessage:
     #: The keyboard the message carries. Only on the bot's own messages: a sent
     #: message, its history, and the message of a callback query (G18).
     reply_markup: InlineKeyboardMarkup | None = None
+    #: The inbox the message belongs to, sent only to an organization bot.
+    #: Opaque (G9). None when absent.
+    inbox_id: str | None = None
+    #: True for an internal note of an organization's inbox or ticket.
+    is_note: bool = False
+    #: True when a Maildesk message has attachments the server does not list.
+    #: Such a message can arrive with an empty ``text`` and no ``attachments``:
+    #: it reaches the text handler, not the attachment handler, because there
+    #: is no file to give that one.
+    has_attachments: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -270,16 +288,24 @@ def _user(raw: dict[str, Any] | None) -> User:
     raw = raw or {}
     is_bot = raw.get("is_bot")
     username = raw.get("username")
+    email = raw.get("email")
     return User(
         id=raw.get("id", ""),
         name=raw.get("name", ""),
         is_bot=is_bot if isinstance(is_bot, bool) else None,
         username=username if isinstance(username, str) else None,
+        email=email if isinstance(email, str) else None,
     )
 
 
 def _chat(raw: dict[str, Any]) -> Chat:
-    return Chat(id=raw["id"], type=raw.get("type", ""), title=raw.get("title"))
+    surface = raw.get("surface")
+    return Chat(
+        id=raw["id"],
+        type=raw.get("type", ""),
+        title=raw.get("title"),
+        surface=surface if isinstance(surface, str) else None,
+    )
 
 
 def _state(raw: dict[str, Any] | None) -> ChatMemberState:
@@ -377,6 +403,9 @@ def message_from_wire(raw: dict[str, Any]) -> BotMessage:
             else None
         ),
         reply_markup=keyboard_from_wire(raw.get("reply_markup")),
+        inbox_id=raw["inbox_id"] if isinstance(raw.get("inbox_id"), str) else None,
+        is_note=raw.get("is_note") is True,
+        has_attachments=raw.get("has_attachments") is True,
     )
 
 

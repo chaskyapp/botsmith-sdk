@@ -1,0 +1,296 @@
+{
+  "id": "g10-smith-message-fields-reach-the-handler-and-absent-stays-absent",
+  "contractVersion": "1.0",
+  "guarantee": "G10",
+  "title": "inbox_id, is_note, has_attachments, from.email and chat.surface reach the handler as they arrived, and a message without them stays without them",
+  "why": "An organization bot's messages carry what a person's chat does not: the inbox they belong to, whether one is an internal note (which must never be answered to the customer), whether a Maildesk message has attachments the server does not list, and the sender's address. An SDK that drops a field it has no type for makes a bot answer a note to the customer; one that fills a missing field in (an empty inbox id, an email of \"\") makes a personal bot's message look like an organization's. A Maildesk message that only says has_attachments arrives with an empty text and no files: it must reach the text handler without crashing, because there is no file to give the attachment handler (G14). A value this version does not know (a new surface or chat type) still arrives (G10).",
+  "bot": {
+    "transport": "polling",
+    "token": "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "recordMessages": true,
+      "recordAttachments": true
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 10,
+              "message": {
+                "message_id": "m10",
+                "from": {
+                  "id": "u7",
+                  "name": "Eli",
+                  "is_bot": false,
+                  "username": "eli"
+                },
+                "chat": {
+                  "id": "inbox:conv:cv-1",
+                  "type": "conversation",
+                  "surface": "inbox"
+                },
+                "date": 1795800010,
+                "text": "internal remark",
+                "inbox_id": "ib-9",
+                "is_note": true
+              }
+            },
+            {
+              "update_id": 11,
+              "message": {
+                "message_id": "m11",
+                "from": {
+                  "id": "u8",
+                  "name": "Customer",
+                  "email": "cliente@example.com"
+                },
+                "chat": {
+                  "id": "maildesk:ticket:tk-5",
+                  "type": "ticket",
+                  "surface": "maildesk"
+                },
+                "date": 1795800011,
+                "text": "",
+                "has_attachments": true
+              }
+            },
+            {
+              "update_id": 12,
+              "message": {
+                "message_id": "m12",
+                "from": {
+                  "id": "u9",
+                  "name": "Bot",
+                  "is_bot": true
+                },
+                "chat": {
+                  "id": "atria:channel:ch-1",
+                  "type": "group",
+                  "surface": "atria",
+                  "title": "Equipo"
+                },
+                "date": 1795800012,
+                "text": "plain"
+              }
+            },
+            {
+              "update_id": 13,
+              "message": {
+                "message_id": "m13",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false,
+                  "email": ""
+                },
+                "chat": {
+                  "id": "inbox:thread:th-2",
+                  "type": "thread",
+                  "surface": "inbox"
+                },
+                "date": 1795800013,
+                "text": "explicit false",
+                "is_note": false,
+                "has_attachments": false
+              }
+            },
+            {
+              "update_id": 14,
+              "message": {
+                "message_id": "m14",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "future:workspace:w1",
+                  "type": "workspace",
+                  "surface": "future"
+                },
+                "date": 1795800014,
+                "text": "unknown values"
+              }
+            },
+            {
+              "update_id": 15,
+              "message": {
+                "message_id": "m15",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "c-personal",
+                  "type": "private"
+                },
+                "date": 1795800015,
+                "text": "personal bot shape"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 16
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": [],
+    "handlerRuns": [
+      {
+        "updateId": 10,
+        "times": 1
+      },
+      {
+        "updateId": 11,
+        "times": 1
+      },
+      {
+        "updateId": 12,
+        "times": 1
+      },
+      {
+        "updateId": 13,
+        "times": 1
+      },
+      {
+        "updateId": 14,
+        "times": 1
+      },
+      {
+        "updateId": 15,
+        "times": 1
+      }
+    ],
+    "messagesSeen": [
+      {
+        "updateId": 10,
+        "text": "internal remark",
+        "chat": {
+          "id": "inbox:conv:cv-1",
+          "type": "conversation",
+          "surface": "inbox"
+        },
+        "from": {
+          "id": "u7",
+          "name": "Eli",
+          "is_bot": false,
+          "username": "eli"
+        },
+        "inbox_id": "ib-9",
+        "is_note": true
+      },
+      {
+        "updateId": 11,
+        "text": "",
+        "chat": {
+          "id": "maildesk:ticket:tk-5",
+          "type": "ticket",
+          "surface": "maildesk"
+        },
+        "from": {
+          "id": "u8",
+          "name": "Customer",
+          "email": "cliente@example.com"
+        },
+        "has_attachments": true
+      },
+      {
+        "updateId": 12,
+        "text": "plain",
+        "chat": {
+          "id": "atria:channel:ch-1",
+          "type": "group",
+          "title": "Equipo",
+          "surface": "atria"
+        },
+        "from": {
+          "id": "u9",
+          "name": "Bot",
+          "is_bot": true
+        }
+      },
+      {
+        "updateId": 13,
+        "text": "explicit false",
+        "chat": {
+          "id": "inbox:thread:th-2",
+          "type": "thread",
+          "surface": "inbox"
+        },
+        "from": {
+          "id": "u1",
+          "name": "Ana",
+          "is_bot": false,
+          "email": ""
+        }
+      },
+      {
+        "updateId": 14,
+        "text": "unknown values",
+        "chat": {
+          "id": "future:workspace:w1",
+          "type": "workspace",
+          "surface": "future"
+        },
+        "from": {
+          "id": "u1",
+          "name": "Ana",
+          "is_bot": false
+        }
+      },
+      {
+        "updateId": 15,
+        "text": "personal bot shape",
+        "chat": {
+          "id": "c-personal",
+          "type": "private"
+        },
+        "from": {
+          "id": "u1",
+          "name": "Ana",
+          "is_bot": false
+        }
+      }
+    ],
+    "attachmentsSeen": []
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}
