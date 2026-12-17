@@ -7,14 +7,14 @@
 import { mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createBot, type Bot } from "../src/bot.js";
+import { createBot, type Bot, type Context } from "../src/bot.js";
 import { fileFromPath } from "../src/files.js";
 import { ChaskyApiError } from "../src/errors.js";
 import { callbackButton, inlineKeyboard, urlButton } from "../src/keyboard.js";
 import { polling } from "../src/polling.js";
-import type { Attachment, BotMessage, InlineKeyboardMarkup } from "../src/types.js";
+import type { Attachment, BotMessage, Chat, InlineKeyboardMarkup } from "../src/types.js";
 import type { BotFactory, BotUnderTest, BotUnderTestOptions, ReportedError } from "./adapter.js";
-import type { Json, MyCommandsCall } from "./types.js";
+import type { BotCall, Json, MyCommandsCall } from "./types.js";
 
 class SdkBotUnderTest implements BotUnderTest {
   private readonly bot: Bot;
@@ -28,6 +28,7 @@ class SdkBotUnderTest implements BotUnderTest {
   readonly messagesSeen: Json[] = [];
   readonly callbacksSeen: Json[] = [];
   readonly commandsSeen: Json[] = [];
+  readonly callsSeen: Json[] = [];
   private readonly scratch: string | undefined;
 
   constructor(options: BotUnderTestOptions) {
@@ -81,6 +82,14 @@ class SdkBotUnderTest implements BotUnderTest {
           this.errors.push(toReported(error));
         }
       }
+      for (const call of spec.calls ?? []) {
+        // As with myCommands: a refused call is reported and the next runs.
+        try {
+          await this.callBot(ctx, id, call);
+        } catch (error) {
+          this.errors.push(toReported(error));
+        }
+      }
       if (spec.kind === "noop") return;
       if (spec.replyDocument && documentPath) {
         const { fileName, caption } = spec.replyDocument;
@@ -100,6 +109,8 @@ class SdkBotUnderTest implements BotUnderTest {
         ...(mentions ? { mentions } : {}),
         ...(replyMarkup ? { replyMarkup } : {}),
         ...(spec.originUpdateId ? { originUpdateId: spec.originUpdateId } : {}),
+        ...(spec.replyInboxId ? { inboxId: spec.replyInboxId } : {}),
+        ...(spec.replyLang ? { lang: spec.replyLang } : {}),
       });
     });
 
@@ -163,6 +174,30 @@ class SdkBotUnderTest implements BotUnderTest {
   }
 
   /** Through the bot's methods, which retry the transient, as an author would (G19). */
+  /** Makes one organization-bot call and records its result in wire names (SCHEMA.md, `callsSeen`). */
+  private async callBot(ctx: Context, updateId: number, call: BotCall): Promise<void> {
+    let result: Json;
+    if (call.method === "findChats") {
+      const chats = await this.bot.findChats({
+        ...(call.email !== undefined ? { email: call.email } : {}),
+        ...(call.phone !== undefined ? { phone: call.phone } : {}),
+      });
+      result = { chats: chats.map(wireChat) };
+    } else {
+      const options = {
+        ...(call.inbox_id ? { inboxId: call.inbox_id } : {}),
+        ...(call.suggested_reply ? { suggestedReply: true } : {}),
+        ...(call.origin_update_id ? { originUpdateId: call.origin_update_id } : {}),
+      };
+      const note =
+        call.method === "note"
+          ? await ctx.note(call.text ?? "", options)
+          : await this.bot.client.sendNote({ chatId: call.chat_id ?? ctx.chatId, text: call.text ?? "", ...options });
+      result = { note_id: note.noteId, chat: wireChat(note.chat) };
+    }
+    this.callsSeen.push({ updateId, method: call.method, result });
+  }
+
   private async callMyCommands(call: MyCommandsCall): Promise<void> {
     const options = {
       ...(call.scope ? { scope: call.scope } : {}),
@@ -208,6 +243,13 @@ function recordMessage(updateId: number, m: BotMessage): Json {
   if (m.isNote) record["is_note"] = true;
   if (m.hasAttachments) record["has_attachments"] = true;
   return record;
+}
+
+function wireChat(c: Chat): Json {
+  const wire: Record<string, Json> = { id: c.id, type: c.type };
+  if (c.title !== undefined) wire["title"] = c.title;
+  if (c.surface !== undefined) wire["surface"] = c.surface;
+  return wire;
 }
 
 function wireAttachment(a: Attachment): Record<string, Json> {

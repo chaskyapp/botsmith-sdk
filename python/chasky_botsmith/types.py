@@ -182,6 +182,14 @@ class BotCommandScope:
 
 
 @dataclass(frozen=True, slots=True)
+class Note:
+    """What ``send_note`` returns: the id of the note and the chat it is in."""
+
+    note_id: str
+    chat: Chat
+
+
+@dataclass(frozen=True, slots=True)
 class BotMessage:
     message_id: MessageID
     from_user: User
@@ -306,6 +314,14 @@ def _chat(raw: dict[str, Any]) -> Chat:
         title=raw.get("title"),
         surface=surface if isinstance(surface, str) else None,
     )
+
+
+def chat_from_wire(raw: dict[str, Any]) -> Chat:
+    return _chat(raw)
+
+
+def note_from_wire(raw: dict[str, Any]) -> Note:
+    return Note(note_id=raw["note_id"], chat=_chat(raw["chat"]))
 
 
 def _state(raw: dict[str, Any] | None) -> ChatMemberState:

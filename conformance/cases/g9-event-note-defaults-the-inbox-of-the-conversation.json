@@ -1,0 +1,170 @@
+{
+  "id": "g9-event-note-defaults-the-inbox-of-the-conversation",
+  "contractVersion": "1.0",
+  "guarantee": "G9",
+  "title": "An event's note in an inbox:conv: chat carries the inbox of the message unless the author names another",
+  "why": "The server answers 400 INBOX_ID_REQUIRED to a note in an inbox:conv: chat without an inbox id, and the id of the inbox is already on the message being answered. Making every author copy it by hand is a bug waiting in each handler; making the SDK override one the author gave is worse.",
+  "bot": {
+    "transport": "polling",
+    "token": "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "calls": [
+        {
+          "method": "note",
+          "text": "first"
+        },
+        {
+          "method": "note",
+          "text": "second",
+          "inbox_id": "ib-other",
+          "suggested_reply": true
+        }
+      ]
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "inbox:conv:cv-1",
+                  "type": "conversation",
+                  "surface": "inbox"
+                },
+                "date": 1795800005,
+                "text": "hello",
+                "inbox_id": "ib-9"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/sendNote",
+        "body": {
+          "chat_id": "inbox:conv:cv-1",
+          "text": "first",
+          "inbox_id": "ib-9",
+          "suggested_reply": "$absent"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "note_id": "n-1",
+            "chat": {
+              "id": "inbox:conv:cv-1",
+              "type": "conversation",
+              "surface": "inbox"
+            }
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/sendNote",
+        "body": {
+          "chat_id": "inbox:conv:cv-1",
+          "text": "second",
+          "inbox_id": "ib-other",
+          "suggested_reply": true
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "note_id": "n-2",
+            "chat": {
+              "id": "inbox:conv:cv-1",
+              "type": "conversation",
+              "surface": "inbox"
+            }
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": [],
+    "callsSeen": [
+      {
+        "updateId": 5,
+        "method": "note",
+        "result": {
+          "note_id": "n-1",
+          "chat": {
+            "id": "inbox:conv:cv-1",
+            "type": "conversation",
+            "surface": "inbox"
+          }
+        }
+      },
+      {
+        "updateId": 5,
+        "method": "note",
+        "result": {
+          "note_id": "n-2",
+          "chat": {
+            "id": "inbox:conv:cv-1",
+            "type": "conversation",
+            "surface": "inbox"
+          }
+        }
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

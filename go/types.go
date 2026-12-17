@@ -120,6 +120,17 @@ type Message struct {
 	HasAttachments bool
 }
 
+// Note is what SendNote returns: the id of the note and the chat it is in.
+type Note struct {
+	NoteID string
+	Chat   Chat
+}
+
+type wireNote struct {
+	NoteID string   `json:"note_id"`
+	Chat   wireChat `json:"chat"`
+}
+
 // CallbackQuery is a person tapping a callback button of one of the bot's
 // messages (G18).
 type CallbackQuery struct {

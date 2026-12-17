@@ -1,0 +1,219 @@
+{
+  "id": "g9-event-reply-defaults-the-inbox-of-a-conversation-only",
+  "contractVersion": "1.0",
+  "guarantee": "G9",
+  "title": "An event's reply carries the message's inbox id in an inbox:conv: chat and nowhere else",
+  "why": "A reply in an inbox:conv: chat is 400 INBOX_ID_REQUIRED without the inbox id, so the shortcut fills it in from the message. Anywhere else the field is not part of the request, and a shortcut that sent it on a thread, a ticket or a channel would be inventing a field the author never wrote.",
+  "bot": {
+    "transport": "polling",
+    "token": "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "reply",
+      "replyText": "ok"
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "inbox:conv:cv-1",
+                  "type": "conversation",
+                  "surface": "inbox"
+                },
+                "date": 1795800005,
+                "text": "hello",
+                "inbox_id": "ib-9"
+              }
+            },
+            {
+              "update_id": 6,
+              "message": {
+                "message_id": "m6",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "inbox:thread:th-2",
+                  "type": "thread",
+                  "surface": "inbox"
+                },
+                "date": 1795800006,
+                "text": "hello",
+                "inbox_id": "ib-9"
+              }
+            },
+            {
+              "update_id": 7,
+              "message": {
+                "message_id": "m7",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "atria:channel:ch_7",
+                  "type": "group",
+                  "surface": "atria",
+                  "title": "Team"
+                },
+                "date": 1795800007,
+                "text": "hello"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/sendMessage",
+        "body": {
+          "chat_id": "inbox:conv:cv-1",
+          "text": "ok",
+          "inbox_id": "ib-9",
+          "lang": "$absent"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": "r5",
+            "from": {
+              "id": "bot:b1",
+              "name": "smith",
+              "is_bot": true
+            },
+            "chat": {
+              "id": "inbox:conv:cv-1",
+              "type": "conversation",
+              "surface": "inbox"
+            },
+            "date": 1795800105,
+            "text": "ok"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/sendMessage",
+        "body": {
+          "chat_id": "inbox:thread:th-2",
+          "text": "ok",
+          "inbox_id": "$absent",
+          "lang": "$absent"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": "r6",
+            "from": {
+              "id": "bot:b1",
+              "name": "smith",
+              "is_bot": true
+            },
+            "chat": {
+              "id": "inbox:thread:th-2",
+              "type": "thread",
+              "surface": "inbox"
+            },
+            "date": 1795800106,
+            "text": "ok"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/sendMessage",
+        "body": {
+          "chat_id": "atria:channel:ch_7",
+          "text": "ok",
+          "inbox_id": "$absent",
+          "lang": "$absent"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": "r7",
+            "from": {
+              "id": "bot:b1",
+              "name": "smith",
+              "is_bot": true
+            },
+            "chat": {
+              "id": "atria:channel:ch_7",
+              "type": "group",
+              "surface": "atria",
+              "title": "Team"
+            },
+            "date": 1795800107,
+            "text": "ok"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 8
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": []
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

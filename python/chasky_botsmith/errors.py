@@ -131,6 +131,17 @@ SMITHS_NOT_AVAILABLE = "SMITHS_NOT_AVAILABLE"
 SMITHS_EXTERNAL_DISABLED = "SMITHS_EXTERNAL_DISABLED"
 #: 400: the bot is archived.
 SMITH_ARCHIVED = "SMITH_ARCHIVED"
+#: 400: the chat is an ``inbox:conv:`` one and the call carried no inbox id.
+#: ``Event.reply`` and ``Event.note`` fill it in from the message; the client
+#: does not.
+INBOX_ID_REQUIRED = "INBOX_ID_REQUIRED"
+#: 429: more than 30 ``find_chats`` searches a minute for one bot. It carries
+#: ``retry_after``, which ``Bot.find_chats`` waits.
+SMITH_FIND_CHATS_RATE_LIMITED = "SMITH_FIND_CHATS_RATE_LIMITED"
+#: 409: a Maildesk reply repeated an Idempotency-Key with another text. A
+#: business error, never retried; the SDK makes a new key for every logical
+#: message.
+MAILDESK_REPLY_IDEMPOTENCY_CONFLICT = "MAILDESK_REPLY_IDEMPOTENCY_CONFLICT"
 
 ErrorClass = Literal["terminal", "business", "transient"]
 ErrorSource = Literal["poll", "call"]

@@ -71,6 +71,15 @@ Go ships second.
 | `g9-origin-update-id-is-never-invented` | Left out, the field is not on the wire: not a null, not a 0, not the event's id |
 | `g9-origin-update-id-is-a-text-field-of-a-document` | The multipart path is built apart from the JSON methods and can forget it |
 | `g20-smith-loop-paused-is-not-retried-and-does-not-stop-the-bot` | Only a member releases the pause; retrying spends quota, stopping kills the bot |
+| `g9-send-note-sends-what-was-given-and-maps-the-result` | A note sent with a null or a default the author never wrote; a result that loses the note id or the surface |
+| `g4-send-note-is-never-resent` | The server has no idempotency key for notes: a retried 5xx leaves the note twice in front of the team |
+| `g9-event-note-defaults-the-inbox-of-the-conversation` | An `inbox:conv:` note without the inbox id is `400 INBOX_ID_REQUIRED`; one the author named must not be overridden |
+| `g9-event-reply-defaults-the-inbox-of-a-conversation-only` | A shortcut that adds the inbox id on a thread, a ticket or a channel invents a field the author never wrote |
+| `g9-send-message-sends-inbox-id-and-lang-when-given` | The footer language and the inbox id reach the server exactly as written |
+| `g4-maildesk-reply-idempotency-conflict-is-not-retried` | A 409 is a business error of that reply: retrying resends the conflict, stopping kills a healthy bot |
+| `g10-find-chats-returns-the-chats-without-personal-data` | One field sent, the chats back with only id, type and surface; an empty answer is a list, not an error |
+| `g9-find-chats-needs-exactly-one-of-email-and-phone` | A search costs quota: both or neither is refused before any request |
+| `g11-find-chats-429-waits-retry-after-and-searches-again` | Resending before `retry_after` only earns another 429 and burns the bot's 30 searches a minute |
 
 The cases that run an organization bot name its token in `bot.token`
 ([`SCHEMA.md`](SCHEMA.md)); their paths read `/{token}/…` with no `bot` prefix.

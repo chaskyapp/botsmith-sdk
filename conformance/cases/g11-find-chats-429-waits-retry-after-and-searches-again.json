@@ -1,0 +1,160 @@
+{
+  "id": "g11-find-chats-429-waits-retry-after-and-searches-again",
+  "contractVersion": "1.0",
+  "guarantee": "G11",
+  "title": "A 429 SMITH_FIND_CHATS_RATE_LIMITED waits its retry_after and the search is sent again",
+  "why": "A bot gets 30 searches a minute and the server says when the next one is allowed. A search only reads, so resending it is safe, but sooner than retry_after only earns another 429 and burns the bot's allowance.",
+  "bot": {
+    "transport": "polling",
+    "token": "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "calls": [
+        {
+          "method": "findChats",
+          "email": "cliente@example.com"
+        }
+      ]
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "atria:channel:ch_7",
+                  "type": "group",
+                  "surface": "atria",
+                  "title": "Team"
+                },
+                "date": 1795800005,
+                "text": "hello"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/findChats",
+        "body": {
+          "email": "cliente@example.com"
+        }
+      },
+      "respond": {
+        "status": 429,
+        "body": {
+          "ok": false,
+          "error_code": 429,
+          "description": "SMITH_FIND_CHATS_RATE_LIMITED",
+          "parameters": {
+            "retry_after": 1
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/findChats",
+        "body": {
+          "email": "cliente@example.com"
+        },
+        "waitedAtLeastMs": 900
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "chats": [
+              {
+                "id": "inbox:conv:cv-1",
+                "type": "conversation",
+                "surface": "inbox"
+              },
+              {
+                "id": "maildesk:ticket:tk-5",
+                "type": "ticket",
+                "surface": "maildesk"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": [
+      {
+        "code": 429
+      }
+    ],
+    "callsSeen": [
+      {
+        "updateId": 5,
+        "method": "findChats",
+        "result": {
+          "chats": [
+            {
+              "id": "inbox:conv:cv-1",
+              "type": "conversation",
+              "surface": "inbox"
+            },
+            {
+              "id": "maildesk:ticket:tk-5",
+              "type": "ticket",
+              "surface": "maildesk"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 5000
+  }
+}

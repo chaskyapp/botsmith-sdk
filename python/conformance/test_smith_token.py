@@ -13,10 +13,13 @@ from chasky_botsmith import Client
 from chasky_botsmith.files import InputFile
 from chasky_botsmith import (
     CHAT_ID_INVALID,
+    INBOX_ID_REQUIRED,
+    MAILDESK_REPLY_IDEMPOTENCY_CONFLICT,
     METHOD_NOT_SUPPORTED_FOR_SMITH,
     METHOD_NOT_SUPPORTED_ON_SURFACE,
     SMITH_ARCHIVED,
     SMITH_CAPABILITY_NOT_GRANTED,
+    SMITH_FIND_CHATS_RATE_LIMITED,
     SMITH_LOOP_PAUSED,
     SMITHS_DISABLED,
     SMITHS_EXTERNAL_DISABLED,
@@ -118,9 +121,44 @@ class SmithTokenTest(unittest.IsolatedAsyncioTestCase):
             (403, SMITHS_NOT_AVAILABLE),
             (403, SMITHS_EXTERNAL_DISABLED),
             (400, SMITH_ARCHIVED),
+            (400, INBOX_ID_REQUIRED),
+            (409, MAILDESK_REPLY_IDEMPOTENCY_CONFLICT),
         ):
             self.assertEqual(classify(APIError(code, description, "send_message"), "call"), "business", description)
         self.assertEqual(SMITH_LOOP_PAUSED, "SMITH_LOOP_PAUSED")
+        # The search limit is a 429: transient like any, waited out by its retry_after.
+        limited = APIError(429, SMITH_FIND_CHATS_RATE_LIMITED, "find_chats", retry_after=1.0)
+        self.assertEqual(classify(limited, "call"), "transient")
+        self.assertEqual(INBOX_ID_REQUIRED, "INBOX_ID_REQUIRED")
+        self.assertEqual(SMITH_FIND_CHATS_RATE_LIMITED, "SMITH_FIND_CHATS_RATE_LIMITED")
+        self.assertEqual(MAILDESK_REPLY_IDEMPOTENCY_CONFLICT, "MAILDESK_REPLY_IDEMPOTENCY_CONFLICT")
+
+    async def test_notes_and_search_refuse_locally_and_omit_what_is_not_given(self) -> None:
+        bodies: list[bytes] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            bodies.append(request.read())
+            return httpx.Response(200, json={"ok": True, "result": {"message_id": "m1", "chat": {"id": "x", "type": "group"}}})
+
+        http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        client = Client(SMITH, base_url="https://example.test/api/v1", http=http)
+        with self.assertRaisesRegex(UsageError, "non-empty text"):
+            await client.send_note(chat_id="inbox:thread:t", text="")
+        with self.assertRaisesRegex(UsageError, "origin_update_id"):
+            await client.send_note(chat_id="inbox:thread:t", text="x", origin_update_id=-1)
+        with self.assertRaisesRegex(UsageError, "exactly one"):
+            await client.find_chats()
+        with self.assertRaisesRegex(UsageError, "exactly one"):
+            await client.find_chats(email="a@b.c", phone="1")
+        self.assertEqual(bodies, [], "a refused note or search spends no request")
+
+        await client.send_message(chat_id="inbox:conv:c1", text="hi", inbox_id="ib-1", lang="en")
+        await client.send_message(chat_id="inbox:conv:c1", text="hi", inbox_id="", lang="")
+        first, second = (b.replace(b" ", b"") for b in bodies)
+        self.assertIn(b'"inbox_id":"ib-1"', first)
+        self.assertIn(b'"lang":"en"', first)
+        self.assertNotIn(b"inbox_id", second)
+        self.assertNotIn(b"lang", second)
 
 
 if __name__ == "__main__":

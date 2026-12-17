@@ -63,6 +63,12 @@ type CommandRecorder interface {
 	CommandsSeen() []any
 }
 
+// CallRecorder is implemented by a bot that makes organization-bot calls: the
+// result of each one that succeeded, in wire names (SCHEMA.md, callsSeen).
+type CallRecorder interface {
+	CallsSeen() []any
+}
+
 type BotOptions struct {
 	BaseURL        string
 	Token          string

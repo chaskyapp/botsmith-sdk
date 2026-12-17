@@ -62,6 +62,14 @@ export interface HandlerSpec {
   replyKeyboard?: { text: string; callback_data?: string; url?: string }[][];
   /** The reply, text or document, carries this update id as originUpdateId. */
   originUpdateId?: number;
+  /** The text reply carries this inbox id and footer language through the SDK's reply options. */
+  replyInboxId?: string;
+  replyLang?: string;
+  /**
+   * On each text, these organization-bot calls in order; their results go to
+   * `callsSeen`. Each failure is reported and the next call still runs.
+   */
+  calls?: BotCall[];
   /** The text handler records each message it receives, in wire names, for `messagesSeen` (G10). */
   recordMessages?: boolean;
   /** Register a callback handler that records what it received, for `callbacksSeen` (G18). */
@@ -79,6 +87,22 @@ export interface HandlerSpec {
    * methods (G19). Each failure is reported and the next call still runs.
    */
   myCommands?: MyCommandsCall[];
+}
+
+/**
+ * One organization-bot call, with its arguments in wire names. `sendNote` goes
+ * through the client, to `chat_id` or else the update's chat; `note` through the
+ * event shortcut; `findChats` through the bot's retrying method.
+ */
+export interface BotCall {
+  method: "sendNote" | "note" | "findChats";
+  chat_id?: string;
+  text?: string;
+  inbox_id?: string;
+  origin_update_id?: number;
+  suggested_reply?: boolean;
+  email?: string;
+  phone?: string;
 }
 
 /** One call to the command menu, with its arguments in wire names (G19). */
@@ -128,6 +152,8 @@ export interface Assertions {
   messagesSeen?: Json[];
   /** Every run of the callback handler, in order, compared exactly (G18). */
   callbacksSeen?: Json[];
+  /** The result of every call that succeeded, in order, compared exactly. */
+  callsSeen?: Json[];
   /** Every list getMyCommands returned, in order, in wire names, compared exactly (G19). */
   commandsSeen?: Json[];
 }

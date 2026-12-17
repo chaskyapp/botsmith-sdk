@@ -175,4 +175,16 @@ const (
 	DescSmithsExternalDisabled = "SMITHS_EXTERNAL_DISABLED"
 	// DescSmithArchived is a 400: the bot is archived.
 	DescSmithArchived = "SMITH_ARCHIVED"
+	// DescInboxIDRequired is a 400: the chat is an inbox:conv: one and the
+	// call carried no inbox id. An event's shortcuts fill it in from the
+	// message; the client does not.
+	DescInboxIDRequired = "INBOX_ID_REQUIRED"
+	// DescSmithFindChatsRateLimited is a 429: more than 30 findChats searches
+	// a minute for one bot. It carries RetryAfter, which a retrying call
+	// waits.
+	DescSmithFindChatsRateLimited = "SMITH_FIND_CHATS_RATE_LIMITED"
+	// DescMaildeskReplyIdempotencyConflict is a 409: a Maildesk reply repeated
+	// an Idempotency-Key with another text. It is a business error and never
+	// retried; the SDK makes a new key for every logical message.
+	DescMaildeskReplyIdempotencyConflict = "MAILDESK_REPLY_IDEMPOTENCY_CONFLICT"
 )

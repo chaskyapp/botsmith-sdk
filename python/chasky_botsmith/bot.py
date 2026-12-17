@@ -19,10 +19,12 @@ from .types import (
     BotCommandScope,
     BotMessage,
     CallbackQuery,
+    Chat,
     ChatHistoryPage,
     ChatID,
     InlineKeyboardMarkup,
     MessageID,
+    Note,
     Update,
     UserID,
 )
@@ -47,12 +49,19 @@ class Event:
         mentions: Mapping[str, UserID] | None = None,
         reply_markup: InlineKeyboardMarkup | None = None,
         origin_update_id: int | None = None,
+        inbox_id: str | None = None,
+        lang: str | None = None,
     ) -> BotMessage:
         """Send to this update's chat with a managed Idempotency-Key.
 
         ``origin_update_id`` is the update this reply answers, for an
         organization bot. It is never filled in from the event: leave it out and
         it is not sent.
+
+        ``inbox_id`` is the inbox of an ``inbox:conv:`` chat; left out, the reply
+        uses the incoming message's own (see ``_inbox_for``). ``lang`` is ``"es"``
+        or ``"en"``, the language of the footer the server appends to a reply to
+        an external customer; it is sent only when set.
 
         ``reply_markup`` is the buttons under the reply, built with
         ``inline_keyboard`` (G18).
@@ -68,8 +77,34 @@ class Event:
             mentions=mentions,
             reply_markup=reply_markup,
             origin_update_id=origin_update_id,
+            inbox_id=_inbox_for(self.message, inbox_id),
+            lang=lang,
             attempts=self._attempts,
             on_error=self._on_error,
+        )
+
+    async def note(
+        self,
+        text: str,
+        *,
+        inbox_id: str | None = None,
+        suggested_reply: bool = False,
+        origin_update_id: int | None = None,
+    ) -> Note:
+        """Leave an internal note in this update's chat (inbox or Maildesk).
+
+        It is sent once: the server has no Idempotency-Key for notes, so a
+        resend after a failure that may have reached it would leave the note
+        twice. A transient failure is raised, and the author decides.
+        ``suggested_reply`` marks the note as a draft reply a member can send to
+        the customer. ``inbox_id`` and ``origin_update_id`` are as in ``reply``.
+        """
+        return await self.client.send_note(
+            chat_id=self.chat_id,
+            text=text,
+            inbox_id=_inbox_for(self.message, inbox_id),
+            suggested_reply=suggested_reply,
+            origin_update_id=origin_update_id,
         )
 
     async def reply_document(
@@ -325,6 +360,18 @@ class Bot:
 
         await _with_retry(call, attempts=self._attempts, on_error=self._emit_error)
 
+    async def find_chats(self, *, email: str | None = None, phone: str | None = None) -> list[Chat]:
+        """``Client.find_chats``, retried when the failure is transient.
+
+        It only reads, so a resend is safe; a 429 SMITH_FIND_CHATS_RATE_LIMITED
+        waits its ``retry_after``.
+        """
+
+        async def call() -> list[Chat]:
+            return await self.client.find_chats(email=email, phone=phone)
+
+        return await _with_retry(call, attempts=self._attempts, on_error=self._emit_error)
+
     async def run(self) -> None:
         """Poll until cancelled, or until a terminal failure, which is raised.
 
@@ -412,6 +459,19 @@ class Bot:
         return handler if _same_username(target, self._username) else None
 
 
+def _inbox_for(message: BotMessage, explicit: str | None) -> str | None:
+    """The inbox id a shortcut sends: the caller's, else, in an ``inbox:conv:``
+    chat, the one of the message being answered, which is the inbox the server
+    requires there. It is read from the message's own fields (surface, type and
+    inbox id) and never from the chat id, which stays opaque (G9). Anywhere else
+    nothing is added: the server ignores it."""
+    if explicit:
+        return explicit
+    if message.chat.surface == "inbox" and message.chat.type == "conversation":
+        return message.inbox_id
+    return None
+
+
 async def _send_with_retry(
     client: Client,
     *,
@@ -421,6 +481,8 @@ async def _send_with_retry(
     mentions: Mapping[str, UserID] | None,
     reply_markup: InlineKeyboardMarkup | None,
     origin_update_id: int | None,
+    inbox_id: str | None,
+    lang: str | None,
     attempts: int,
     on_error: Callable[[BaseException], None],
 ) -> BotMessage:
@@ -440,6 +502,8 @@ async def _send_with_retry(
             mentions=mentions,
             reply_markup=reply_markup,
             origin_update_id=origin_update_id,
+            inbox_id=inbox_id,
+            lang=lang,
             idempotency_key=key,
         )
 

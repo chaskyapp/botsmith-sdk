@@ -1,0 +1,166 @@
+{
+  "id": "g10-find-chats-returns-the-chats-without-personal-data",
+  "contractVersion": "1.0",
+  "guarantee": "G10",
+  "title": "findChats sends the one field it was given and returns each chat as the server described it",
+  "why": "findChats looks a person up by email or phone and answers with the chats only: the id, the type and the surface, never a name or the address that was searched. The SDK has to send just that one field and hand back exactly those fields, so an empty result is an empty list and not an error.",
+  "bot": {
+    "transport": "polling",
+    "token": "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "calls": [
+        {
+          "method": "findChats",
+          "email": "cliente@example.com"
+        },
+        {
+          "method": "findChats",
+          "phone": "+5491100000000"
+        }
+      ]
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "atria:channel:ch_7",
+                  "type": "group",
+                  "surface": "atria",
+                  "title": "Team"
+                },
+                "date": 1795800005,
+                "text": "hello"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/findChats",
+        "body": {
+          "email": "cliente@example.com",
+          "phone": "$absent"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "chats": [
+              {
+                "id": "inbox:conv:cv-1",
+                "type": "conversation",
+                "surface": "inbox"
+              },
+              {
+                "id": "maildesk:ticket:tk-5",
+                "type": "ticket",
+                "surface": "maildesk"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/findChats",
+        "body": {
+          "phone": "+5491100000000",
+          "email": "$absent"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "chats": []
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": [],
+    "callsSeen": [
+      {
+        "updateId": 5,
+        "method": "findChats",
+        "result": {
+          "chats": [
+            {
+              "id": "inbox:conv:cv-1",
+              "type": "conversation",
+              "surface": "inbox"
+            },
+            {
+              "id": "maildesk:ticket:tk-5",
+              "type": "ticket",
+              "surface": "maildesk"
+            }
+          ]
+        }
+      },
+      {
+        "updateId": 5,
+        "method": "findChats",
+        "result": {
+          "chats": []
+        }
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}
