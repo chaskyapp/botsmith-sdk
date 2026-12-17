@@ -1,6 +1,6 @@
 # botsmith-sdk — Client SDKs for the Chasky Bot API
 
-**Status: implemented in TypeScript, Go and Python — 67/67 conformance each.**
+**Status: implemented in TypeScript, Go and Python — 76/76 conformance each.**
 
 Monorepo for the SDKs a bot author installs to talk to the Chasky Bot API —
 filling the role `telegraf` and `python-telegram-bot` fill for Telegram.
@@ -13,9 +13,9 @@ decisions that belong to each bot author.
 
 | Delivery | Language | Package | Status |
 |---|---|---|---|
-| 1 | TypeScript | `@chasky/botsmith-sdk` | [`js/`](js/) — 67/67 conformance |
-| 2 | Go | `.../botsmith-sdk/go` | [`go/`](go/) — 67/67 conformance |
-| 3 | Python | `chasky-botsmith-sdk` | [`python/`](python/) — 67/67 conformance |
+| 1 | TypeScript | `@chasky/botsmith-sdk` | [`js/`](js/) — 76/76 conformance |
+| 2 | Go | `.../botsmith-sdk/go` | [`go/`](go/) — 76/76 conformance |
+| 3 | Python | `chasky-botsmith-sdk` | [`python/`](python/) — 76/76 conformance |
 
 ## Administration is a separate package, on purpose
 
@@ -77,7 +77,7 @@ webhooks **did** move and are about to be suspended, so the error carries them
 back: rebind them to a live key, then reactivate them. Details in §2.3 of the
 [contract](docs/00-spec.md).
 
-All three pass the same 67 cases. The order was TypeScript → Go → Python, for
+All three pass the same 76 cases. The order was TypeScript → Go → Python, for
 the reason in §5 of the contract: **a conformance suite proves nothing with a
 single consumer**, and Go was the cheapest second port because the team already
 writes it.
@@ -94,7 +94,7 @@ case is not a tested runner.
 - **[docs/01-organization.md](docs/01-organization.md)** — how that contract
   survives three implementations without drifting: layout, what is invariant and
   what is idiomatic, conformance suite, versioning, work order.
-- **[conformance/](conformance/)** — 67 shared cases that turn the guarantees
+- **[conformance/](conformance/)** — 76 shared cases that turn the guarantees
   into failing tests. They get written **before** any SDK, and every guarantee in
   the contract has at least one.
 
@@ -371,9 +371,91 @@ the bot.
 | 403 | `SMITHS_NOT_AVAILABLE` | Organization bots are not available | Reports it, no retry |
 | 403 | `SMITHS_EXTERNAL_DISABLED` | External organization bots are disabled | Reports it, no retry |
 | 400 | `SMITH_ARCHIVED` | The bot is archived | Reports it, no retry |
+| 400 | `INBOX_ID_REQUIRED` | An `inbox:conv:` chat and no inbox id | Reports it, no retry |
+| 409 | `MAILDESK_REPLY_IDEMPOTENCY_CONFLICT` | A Maildesk reply repeated an `Idempotency-Key` with another text | Reports it, no retry |
+| 429 | `SMITH_FIND_CHATS_RATE_LIMITED` | More than 30 `findChats` searches a minute | Waits `retry_after`, then retries (the bot's method; the raw call does not) |
 
 Each SDK names these descriptions as constants (`ErrorDescription.SmithLoopPaused`,
-`chaskybot.DescSmithLoopPaused`, `SMITH_LOOP_PAUSED`), like the others.
+`chaskybot.DescSmithLoopPaused`, `SMITH_LOOP_PAUSED`), like the others. The
+three of the next section are named the same way (`InboxIdRequired`,
+`SmithFindChatsRateLimited`, `MaildeskReplyIdempotencyConflict`).
+
+## Organization bots: notes and customer lookup
+
+Three things only an organization bot's server offers. A personal token calling
+`sendNote` or `findChats` is answered `400 BAD_REQUEST`; the SDK does not check
+the kind of token first, it lets the server answer.
+
+**`sendNote`.** Leaves an internal note, or a draft reply, in an inbox or
+Maildesk chat (`inbox:thread:`, `inbox:conv:` and `maildesk:ticket:`). On an
+Atria chat it is `400 METHOD_NOT_SUPPORTED_ON_SURFACE`. It returns the id of the
+note and the chat it is in.
+
+| Field | |
+|---|---|
+| `text` | Required, up to 4000 characters (`TEXT_REQUIRED`, `TEXT_TOO_LONG` come from the server; an empty one is refused by the SDK first) |
+| `inboxId` | Required by the server on `inbox:conv:` (`400 INBOX_ID_REQUIRED`); ignored on `inbox:thread:` and Maildesk |
+| `originUpdateId` | As in `sendMessage`: sent only when given |
+| `suggestedReply` | `true` makes it a draft reply a member can send to the customer. It needs the organization to allow external bots and the `writeExternal` capability (`SMITHS_EXTERNAL_DISABLED`, `SMITH_CAPABILITY_NOT_GRANTED`). Sent only when true |
+
+| | TypeScript | Go | Python |
+|---|---|---|---|
+| Raw call | `await client.sendNote({ chatId, text, inboxId })` | `client.SendNote(ctx, chaskybot.SendNoteParams{ChatID: id, Text: t})` | `await client.send_note(chat_id=..., text=...)` |
+| Shortcut | `await ctx.note(text, { suggestedReply })` | `e.Note(ctx, text, chaskybot.NoteOptions{SuggestedReply: true})` | `await event.note(text, suggested_reply=True)` |
+| Result | `{ noteId, chat }` | `*Note{NoteID, Chat}` | `Note(note_id, chat)` |
+
+**A note is never resent.** A message goes out under an `Idempotency-Key`, so a
+retry of a failure that may have reached the server cannot post it twice. The
+server has no such key for notes: a second request is a second note in front of
+the whole team. So a transient failure of `sendNote` (a 5xx, the network, a 429)
+is **returned to the author as it is**, with no retry, in the raw call and in the
+shortcut alike. After a failure that may have arrived, check the chat before
+sending it again.
+
+**The inbox id in a shortcut.** In an `inbox:conv:` chat the server needs the
+inbox id, and the message being answered already carries it. When you do not give
+one, `reply` and `note` use the message's own `inbox_id`, but only for a chat the
+message says is an inbox conversation (`surface` `inbox`, `type` `conversation`),
+never by reading the chat id, which stays opaque (G9). Anywhere else nothing is
+added. One you give always wins. The raw calls never fill it in.
+
+**`findChats`.** Finds the chats of the organization that belong to a customer,
+by exactly one of `email` or `phone`. It answers up to 20 chats, each with its
+`id`, `type` and `surface` and **never a name, an email or a phone**. Both or
+neither is refused by the SDK before any request, and nothing else is checked:
+the server normalizes the value.
+
+| | TypeScript | Go | Python |
+|---|---|---|---|
+| The bot's method (retries) | `await bot.findChats({ email })` | `bot.FindChats(ctx, chaskybot.FindChatsParams{Email: e})` | `await bot.find_chats(email=...)` |
+| Raw call (does not retry) | `await client.findChats({ phone })` | `client.FindChats(ctx, params)` | `await client.find_chats(phone=...)` |
+| Result | `Chat[]` | `[]Chat` (empty, never nil) | `list[Chat]` |
+
+It only reads, so the bot's method retries a transient failure, and a
+`429 SMITH_FIND_CHATS_RATE_LIMITED` (30 searches a minute per bot) waits the
+`retry_after` it carries. If every attempt fails, the last error reaches you.
+
+**`sendMessage` in an inbox or Maildesk.** There the message is a reply the
+**customer reads**: it needs external bots allowed and the `writeExternal`
+capability, and only `chat_id`, `text`, `inbox_id` and `lang` apply (with the
+`Idempotency-Key`); a `reply_to_message_id`, a thread root or embeds are
+`400`. Two fields are new:
+
+- `inboxId`: as above. Required on `inbox:conv:`, ignored elsewhere.
+- `lang`: `es` or `en`, the language of the footer the server appends
+  ("automatic reply from <organization>"). Anything else, or nothing, is
+  Spanish. It is a free string: the SDK sends it as given, only when set, and
+  does not check it.
+
+Both go through the reply options (`ctx.reply(text, { inboxId, lang })`,
+`ReplyOptions{InboxID, Lang}`, `event.reply(text, inbox_id=..., lang=...)`) and
+the raw `sendMessage`. Two things to know. Five messages from the bot in a row,
+with no member writing, pause the chat (`403 SMITH_LOOP_PAUSED`). And a Maildesk
+reply that repeats an `Idempotency-Key` with **another** text is
+`409 MAILDESK_REPLY_IDEMPOTENCY_CONFLICT`: the SDK makes one key per logical
+message and never reuses it for a different one, so you meet it only if you
+pass your own key. A 409 from a send is a business error of that one reply, never
+retried.
 
 ## Files
 

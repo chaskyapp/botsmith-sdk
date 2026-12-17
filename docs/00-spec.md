@@ -666,6 +666,19 @@ class ChaskyBotClient {
 }
 ```
 
+A smith's token also reaches three things the personal API has not (README,
+"Organization bots: notes and customer lookup"):
+
+```ts
+interface Note { noteId: string; chat: Chat }
+sendMessage(params: { ...; inboxId?: string; lang?: string }, ...): Promise<BotMessage>;
+sendNote(params: { chatId: ChatID; text: string; inboxId?: string;
+                   originUpdateId?: number; suggestedReply?: boolean },
+         signal?: AbortSignal): Promise<Note>;
+findChats(params: { email?: string; phone?: string },   // exactly one
+          signal?: AbortSignal): Promise<Chat[]>;       // at most 20: id, type, surface
+```
+
 `action` is the literal `"typing"` and not a string: Telegram's vocabulary is
 valid in Telegram and `400 ACTION_NOT_SUPPORTED` here. Having the compiler say so
 before the server does is free.
@@ -738,6 +751,13 @@ to read in full before writing a bot.
   or sees it. If the randomness source fails, **nothing is sent**: sending
   without a key is worse than not sending, because a retry would create a
   duplicate.
+
+  A note has no such key on the server (`sendNote`), so a second request is a
+  second note. The SDK therefore **never resends a note**: a transient failure
+  is returned as it is, in the raw call and in the `note` shortcut. The key of a
+  Maildesk reply is made per logical message, so `409
+  MAILDESK_REPLY_IDEMPOTENCY_CONFLICT` (the same key with another text) cannot
+  come from the SDK's own sends. (`g4`, two cases)
 - **G5 — Token redaction on every error leaving the SDK.** Including transport
   errors, and recursively through `cause`, `stack` and any field carrying a URL.
   A smith's token has no `bot` prefix in the path, and is redacted all the same.
@@ -769,7 +789,13 @@ to read in full before writing a bot.
   any other: re-emitted as it arrived, never parsed, built or validated by the
   SDK, and a raw id answers `400 CHAT_ID_INVALID`. `origin_update_id` is the
   other id a smith's send can carry: sent exactly as the author gave it, only
-  when given, never copied from the event. (`g9`)
+  when given, never copied from the event. The one field the shortcuts do fill in is the
+  inbox id of an `inbox:conv:` chat (`400 INBOX_ID_REQUIRED` without it), taken
+  from the message's own `inbox_id` only when its `surface` and `type` say it is
+  an inbox conversation, and never when the author named one; the chat id is not
+  read for it. `inbox_id`, `lang`, `suggested_reply` and `email`/`phone` travel
+  only when given. `findChats` refuses both or neither of `email` and `phone`
+  before any request. (`g9`)
 - **G10 — What the SDK does not know still reaches the author.** An unknown
   `chat.type`, an unknown update kind or an unknown field is passed through,
   never rejected, dropped or turned into an error: the server adds them without
@@ -785,7 +811,9 @@ to read in full before writing a bot.
 - **G11 — A `429` is an instruction to wait, never a stop.** The SDK waits at
   least `parameters.retry_after` seconds, then resends the same message with the
   **same** `Idempotency-Key` (G4); a `429` while polling waits and keeps polling.
-  It is not one of the poller's terminal codes. (`g11` pair)
+  It is not one of the poller's terminal codes. (`g11` pair) The same holds for `findChats`: `429
+  SMITH_FIND_CHATS_RATE_LIMITED` (30 a minute per bot) waits its `retry_after`
+  and the search is sent again, since it only reads. (`g11`)
 - **G12 — Mentions travel verbatim.** The `user_id` of each mention reaches the
   author as the string that arrived, and a send carries `mentions` only when the
   author gave some; never an empty or `null` field. (`g12`)
@@ -914,7 +942,9 @@ to read in full before writing a bot.
   `403 SMITH_CAPABILITY_NOT_GRANTED`, `403 SMITHS_DISABLED`, `403
   SMITHS_NOT_AVAILABLE`, `403 SMITHS_EXTERNAL_DISABLED`, `400
   CHAT_ID_INVALID`, `400 METHOD_NOT_SUPPORTED_ON_SURFACE`, `400
-  METHOD_NOT_SUPPORTED_FOR_SMITH` and `400 SMITH_ARCHIVED`. (`g20`, one case)
+  METHOD_NOT_SUPPORTED_FOR_SMITH`, `400 SMITH_ARCHIVED`, `400 INBOX_ID_REQUIRED`
+  and `409 MAILDESK_REPLY_IDEMPOTENCY_CONFLICT`. (`g20`, one case; `g4`, one
+  case for the last)
 
 #### Administration (M1–M6)
 
