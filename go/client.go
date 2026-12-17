@@ -155,6 +155,14 @@ type SendMessageParams struct {
 	// bot uses it, and only when set: zero leaves it out, and the SDK never
 	// fills it in from the event. A negative one is refused before any request.
 	OriginUpdateID UpdateID
+	// InboxID is the inbox of an inbox:conv: chat, which the server requires
+	// there (400 INBOX_ID_REQUIRED) and ignores elsewhere. Sent only when set.
+	InboxID string
+	// Lang is the language of the footer the server appends to a reply an
+	// organization bot sends to an external customer (inbox or Maildesk): "es"
+	// or "en", and anything else, or nothing, is Spanish. Sent only when set
+	// and never checked here.
+	Lang string
 }
 
 // checkOriginUpdateID refuses what the server cannot take: the field is a
@@ -180,6 +188,12 @@ func (c *Client) SendMessage(ctx context.Context, p SendMessageParams) (*Message
 	if p.OriginUpdateID > 0 {
 		body["origin_update_id"] = p.OriginUpdateID
 	}
+	if p.InboxID != "" {
+		body["inbox_id"] = p.InboxID
+	}
+	if p.Lang != "" {
+		body["lang"] = p.Lang
+	}
 	if len(p.Mentions) > 0 {
 		body["mentions"] = p.Mentions
 	}
@@ -199,6 +213,90 @@ func (c *Client) SendMessage(ctx context.Context, p SendMessageParams) (*Message
 		return nil, err
 	}
 	return raw.toMessage(), nil
+}
+
+// SendNoteParams is an internal note, or a draft reply, in an organization's
+// inbox or Maildesk chat.
+type SendNoteParams struct {
+	ChatID ChatID
+	// Text is up to 4000 characters, checked by the server.
+	Text string
+	// InboxID is required by the server on an inbox:conv: chat and ignored on
+	// inbox:thread: and Maildesk. Sent only when set.
+	InboxID string
+	// OriginUpdateID is as in SendMessageParams.
+	OriginUpdateID UpdateID
+	// SuggestedReply marks the note as a draft reply a member can send to the
+	// customer. It needs external bots allowed and the writeExternal
+	// capability. Sent only when true.
+	SuggestedReply bool
+}
+
+// SendNote leaves an internal note in an inbox or Maildesk chat. Only an
+// organization bot can: a personal token is answered 400 BAD_REQUEST, and an
+// Atria chat is 400 METHOD_NOT_SUPPORTED_ON_SURFACE.
+//
+// The server has no Idempotency-Key for notes, so a second request is a second
+// note. Nothing in this SDK resends one: a transient failure is returned as it
+// is, and whether the note arrived is for the author to check (Event.Note
+// behaves the same).
+func (c *Client) SendNote(ctx context.Context, p SendNoteParams) (*Note, error) {
+	if p.Text == "" {
+		return nil, &UsageError{Message: "sendNote requires a non-empty text"}
+	}
+	if err := checkOriginUpdateID("sendNote", p.OriginUpdateID); err != nil {
+		return nil, err
+	}
+	body := map[string]any{"chat_id": p.ChatID, "text": p.Text}
+	if p.InboxID != "" {
+		body["inbox_id"] = p.InboxID
+	}
+	if p.OriginUpdateID > 0 {
+		body["origin_update_id"] = p.OriginUpdateID
+	}
+	if p.SuggestedReply {
+		body["suggested_reply"] = true
+	}
+	var raw wireNote
+	if err := c.call(ctx, "sendNote", body, nil, &raw); err != nil {
+		return nil, err
+	}
+	return &Note{NoteID: raw.NoteID, Chat: raw.Chat.toChat()}, nil
+}
+
+// FindChatsParams looks a customer up. Exactly one of Email and Phone is set.
+type FindChatsParams struct {
+	Email string
+	Phone string
+}
+
+// FindChats lists the chats of the organization that belong to a customer, at
+// most 20, as the id, the type and the surface and never a name, an email or a
+// phone. Only an organization bot can. It is a read, so the retrying
+// Bot.FindChats is safe; this raw call does not retry. Both or neither of the
+// two is refused before any request. The server normalizes the values, so
+// nothing else is checked here.
+func (c *Client) FindChats(ctx context.Context, p FindChatsParams) ([]Chat, error) {
+	if (p.Email == "") == (p.Phone == "") {
+		return nil, &UsageError{Message: "findChats requires exactly one of Email and Phone"}
+	}
+	body := map[string]any{}
+	if p.Email != "" {
+		body["email"] = p.Email
+	} else {
+		body["phone"] = p.Phone
+	}
+	var raw struct {
+		Chats []wireChat `json:"chats"`
+	}
+	if err := c.call(ctx, "findChats", body, nil, &raw); err != nil {
+		return nil, err
+	}
+	chats := make([]Chat, 0, len(raw.Chats))
+	for _, c := range raw.Chats {
+		chats = append(chats, c.toChat())
+	}
+	return chats, nil
 }
 
 // ChatHistoryParams selects a page of a chat's history.

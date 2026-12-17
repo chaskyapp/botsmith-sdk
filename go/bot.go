@@ -33,6 +33,27 @@ type ReplyOptions struct {
 	// OriginUpdateID is the update this reply answers, for an organization
 	// bot. It is never filled in from the event: zero leaves it out.
 	OriginUpdateID UpdateID
+	// InboxID is the inbox of an inbox:conv: chat. Left empty, the reply uses
+	// the incoming message's own (see inboxFor).
+	InboxID string
+	// Lang is "es" or "en", the language of the footer the server appends to
+	// a reply to an external customer. Sent only when set.
+	Lang string
+}
+
+// inboxFor is the inbox id a shortcut sends: the caller's, else, in an
+// inbox:conv: chat, the one of the message being answered, which is the inbox
+// the server requires there. It is read from the message's own fields
+// (surface, type and inbox_id) and never from the chat id, which stays
+// opaque (G9). Anywhere else nothing is added: the server ignores it.
+func (e *Event) inboxFor(explicit string) string {
+	if explicit != "" || e.Message == nil {
+		return explicit
+	}
+	if c := e.Message.Chat; c.Surface == "inbox" && c.Type == "conversation" {
+		return e.Message.InboxID
+	}
+	return ""
 }
 
 // Reply sends to this update's chat with a managed Idempotency-Key.
@@ -47,12 +68,39 @@ func (e *Event) ReplyWith(ctx context.Context, text string, o ReplyOptions) (*Me
 		Mentions:         o.Mentions,
 		ReplyMarkup:      o.ReplyMarkup,
 		OriginUpdateID:   o.OriginUpdateID,
+		InboxID:          e.inboxFor(o.InboxID),
+		Lang:             o.Lang,
 		// G9: the chat id goes back exactly as it arrived. Never parsed, never
 		// rebuilt — a real chat id carries "bot:" twice, and anything that
 		// takes it apart breaks against a live server.
 		ChatID: e.ChatID,
 		Text:   text,
 	}, e.attempts, e.onError)
+}
+
+// NoteOptions are the optional parts of a note.
+type NoteOptions struct {
+	// InboxID is as in ReplyOptions.
+	InboxID string
+	// SuggestedReply marks the note as a draft reply a member can send to the
+	// customer.
+	SuggestedReply bool
+	// OriginUpdateID is as in ReplyOptions.
+	OriginUpdateID UpdateID
+}
+
+// Note leaves an internal note in this update's chat (inbox or Maildesk). It
+// is sent once: the server has no Idempotency-Key for notes, so a resend after
+// a failure that may have reached it would leave the note twice. A transient
+// failure is returned, and the author decides.
+func (e *Event) Note(ctx context.Context, text string, o NoteOptions) (*Note, error) {
+	return e.client.SendNote(ctx, SendNoteParams{
+		ChatID:         e.ChatID,
+		Text:           text,
+		InboxID:        e.inboxFor(o.InboxID),
+		SuggestedReply: o.SuggestedReply,
+		OriginUpdateID: o.OriginUpdateID,
+	})
 }
 
 // DocumentOptions are the optional parts of a document reply.
@@ -298,6 +346,15 @@ func (b *Bot) DeleteMyCommands(ctx context.Context, p MyCommandsParams) error {
 		return struct{}{}, b.client.DeleteMyCommands(ctx, p)
 	}, b.attempts, b.emitError)
 	return err
+}
+
+// FindChats looks a customer up by email or phone with the client's
+// FindChats, retrying the transient. It only reads, so a resend is safe; a 429
+// SMITH_FIND_CHATS_RATE_LIMITED waits its retry_after.
+func (b *Bot) FindChats(ctx context.Context, p FindChatsParams) ([]Chat, error) {
+	return retry(ctx, func() ([]Chat, error) {
+		return b.client.FindChats(ctx, p)
+	}, b.attempts, b.emitError)
 }
 
 func (b *Bot) OnError(fn func(error)) *Bot {

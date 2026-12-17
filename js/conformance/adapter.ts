@@ -44,6 +44,11 @@ export interface BotUnderTest {
    */
   readonly messagesSeen?: readonly Json[];
   /**
+   * The result of every organization-bot call that succeeded, in wire names
+   * (SCHEMA.md, `callsSeen`). Absent when the bot makes none.
+   */
+  readonly callsSeen?: readonly Json[];
+  /**
    * What the callback handler received, translated back into wire names
    * (SCHEMA.md, `callbacksSeen`). Absent when the bot has no such handler.
    */

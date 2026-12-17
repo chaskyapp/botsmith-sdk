@@ -77,6 +77,13 @@ type HandlerSpec struct {
 	ReplyKeyboard []wireButtonsRow `json:"replyKeyboard"`
 	// OriginUpdateID: the reply, text or document, carries this update id.
 	OriginUpdateID int64 `json:"originUpdateId"`
+	// ReplyInboxID and ReplyLang: the text reply carries them through the
+	// SDK's reply options.
+	ReplyInboxID string `json:"replyInboxId"`
+	ReplyLang    string `json:"replyLang"`
+	// Calls: on each text, these organization-bot calls in order; their
+	// results go to assert.callsSeen.
+	Calls []BotCall `json:"calls"`
 	// RecordMessages: the text handler records each message it receives, in
 	// wire names, for assert.messagesSeen (G10).
 	RecordMessages bool `json:"recordMessages"`
@@ -100,6 +107,20 @@ type HandlerSpec struct {
 	// command-menu methods (G19). Each failure is reported and the next call
 	// still runs.
 	MyCommands []MyCommandsCall `json:"myCommands"`
+}
+
+// BotCall is one organization-bot call, with its arguments in wire names.
+// Method is sendNote (the client, to chat_id or else the update's chat), note
+// (the event shortcut) or findChats (the bot's retrying method).
+type BotCall struct {
+	Method         string `json:"method"`
+	ChatID         string `json:"chat_id"`
+	Text           string `json:"text"`
+	InboxID        string `json:"inbox_id"`
+	OriginUpdateID int64  `json:"origin_update_id"`
+	SuggestedReply bool   `json:"suggested_reply"`
+	Email          string `json:"email"`
+	Phone          string `json:"phone"`
 }
 
 // MyCommandsCall is one call to the command menu, with its arguments in wire
@@ -163,6 +184,9 @@ type Assertions struct {
 	// CommandsSeen: every list GetMyCommands returned, in order, in wire
 	// names, compared exactly (G19).
 	CommandsSeen json.RawMessage `json:"commandsSeen"`
+	// CallsSeen: the result of every call that succeeded, in order, compared
+	// exactly.
+	CallsSeen json.RawMessage `json:"callsSeen"`
 }
 
 type ManagementCall struct {

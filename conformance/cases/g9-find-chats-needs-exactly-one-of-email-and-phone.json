@@ -1,0 +1,103 @@
+{
+  "id": "g9-find-chats-needs-exactly-one-of-email-and-phone",
+  "contractVersion": "1.0",
+  "guarantee": "G9",
+  "title": "findChats with both fields, or with neither, is refused before any request",
+  "why": "The server answers 400 to a search that names both an email and a phone or neither. A search is rate limited per bot (30 a minute), so spending one on a request the SDK can see is wrong costs the author a search that could have found a customer.",
+  "bot": {
+    "transport": "polling",
+    "token": "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "calls": [
+        {
+          "method": "findChats",
+          "email": "cliente@example.com",
+          "phone": "+5491100000000"
+        },
+        {
+          "method": "findChats"
+        }
+      ]
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "atria:channel:ch_7",
+                  "type": "group",
+                  "surface": "atria",
+                  "title": "Team"
+                },
+                "date": 1795800005,
+                "text": "hello"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": [
+      {
+        "contains": "exactly one"
+      },
+      {
+        "contains": "exactly one"
+      }
+    ],
+    "handlerRuns": [
+      {
+        "updateId": 5,
+        "times": 1
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

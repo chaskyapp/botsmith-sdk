@@ -1,0 +1,113 @@
+{
+  "id": "g4-send-note-is-never-resent",
+  "contractVersion": "1.0",
+  "guarantee": "G4",
+  "title": "A note that failed with a 5xx is returned to the author and not sent again",
+  "why": "The server has no Idempotency-Key for notes, so a resend after a failure that may have reached it leaves the note twice in front of the whole team. The SDK has to surface the failure instead of retrying it, exactly one request.",
+  "bot": {
+    "transport": "polling",
+    "token": "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "calls": [
+        {
+          "method": "note",
+          "text": "call him back"
+        }
+      ]
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "inbox:thread:th-2",
+                  "type": "thread",
+                  "surface": "inbox"
+                },
+                "date": 1795800005,
+                "text": "hello"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/sendNote",
+        "body": {
+          "chat_id": "inbox:thread:th-2",
+          "text": "call him back"
+        }
+      },
+      "respond": {
+        "status": 503,
+        "body": {
+          "ok": false,
+          "error_code": 503,
+          "description": "UNAVAILABLE"
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": [
+      {
+        "code": 503
+      }
+    ],
+    "handlerRuns": [
+      {
+        "updateId": 5,
+        "times": 1
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

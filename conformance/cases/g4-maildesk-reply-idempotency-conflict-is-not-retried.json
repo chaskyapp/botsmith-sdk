@@ -1,0 +1,111 @@
+{
+  "id": "g4-maildesk-reply-idempotency-conflict-is-not-retried",
+  "contractVersion": "1.0",
+  "guarantee": "G4",
+  "title": "A 409 MAILDESK_REPLY_IDEMPOTENCY_CONFLICT is returned and the reply is not sent again",
+  "why": "A 409 from a send is a business error of that one reply: the server already holds a reply under that key with another text. Retrying it resends the same conflicting request until the attempts run out, and treating it as terminal would stop a bot that is perfectly healthy.",
+  "bot": {
+    "transport": "polling",
+    "token": "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "reply",
+      "replyText": "ok"
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "maildesk:ticket:tk-5",
+                  "type": "ticket",
+                  "surface": "maildesk"
+                },
+                "date": 1795800005,
+                "text": "hello"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/sendMessage",
+        "body": {
+          "chat_id": "maildesk:ticket:tk-5",
+          "text": "ok"
+        },
+        "headers": {
+          "Idempotency-Key": "$capture:k1"
+        }
+      },
+      "respond": {
+        "status": 409,
+        "body": {
+          "ok": false,
+          "error_code": 409,
+          "description": "MAILDESK_REPLY_IDEMPOTENCY_CONFLICT"
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": [
+      {
+        "code": 409
+      }
+    ],
+    "handlerRuns": [
+      {
+        "updateId": 5,
+        "times": 1
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

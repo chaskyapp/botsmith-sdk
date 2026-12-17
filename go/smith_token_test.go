@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 const smithToken = "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ"
@@ -153,13 +154,53 @@ func TestSmithErrorsAreBusinessErrors(t *testing.T) {
 		{400, DescChatIDInvalid}, {400, DescMethodNotSupportedOnSurface}, {400, DescMethodNotSupportedForSmith},
 		{403, DescSmithCapabilityNotGranted}, {403, DescSmithLoopPaused}, {403, DescSmithsDisabled},
 		{403, DescSmithsNotAvailable}, {403, DescSmithsExternalDisabled}, {400, DescSmithArchived},
+		{400, DescInboxIDRequired}, {409, DescMaildeskReplyIdempotencyConflict},
 	} {
 		err := &APIError{Code: d.code, Description: d.description, Method: "sendMessage"}
 		if got := classify(err, sourceCall); got != classBusiness {
 			t.Errorf("%s: class %v, want business", d.description, got)
 		}
 	}
+	// The search limit is a 429: transient like any, waited out by its retry_after.
+	limited := &APIError{Code: 429, Description: DescSmithFindChatsRateLimited, Method: "findChats", RetryAfter: time.Second}
+	if got := classify(limited, sourceCall); got != classTransient {
+		t.Errorf("%s: class %v, want transient", DescSmithFindChatsRateLimited, got)
+	}
+	if DescInboxIDRequired != "INBOX_ID_REQUIRED" || DescSmithFindChatsRateLimited != "SMITH_FIND_CHATS_RATE_LIMITED" ||
+		DescMaildeskReplyIdempotencyConflict != "MAILDESK_REPLY_IDEMPOTENCY_CONFLICT" {
+		t.Error("description constants must be the server's strings")
+	}
 	if DescSmithLoopPaused != "SMITH_LOOP_PAUSED" || DescChatIDInvalid != "CHAT_ID_INVALID" {
 		t.Error("description constants must be the server's strings")
+	}
+}
+
+// What a note and a search refuse before they cost a request.
+func TestNoteAndFindChatsRefuseLocally(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		_, _ = w.Write([]byte(`{"ok":true,"result":{}}`))
+	}))
+	defer server.Close()
+	c, err := NewClient(Options{Token: smithToken, BaseURL: server.URL, AllowInsecureTransport: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := c.SendNote(ctx, SendNoteParams{ChatID: "inbox:thread:t", Text: ""}); err == nil {
+		t.Error("a note needs a text")
+	}
+	if _, err := c.SendNote(ctx, SendNoteParams{ChatID: "inbox:thread:t", Text: "x", OriginUpdateID: -1}); err == nil {
+		t.Error("a negative origin_update_id must be refused on a note")
+	}
+	if _, err := c.FindChats(ctx, FindChatsParams{}); err == nil {
+		t.Error("findChats needs one of email and phone")
+	}
+	if _, err := c.FindChats(ctx, FindChatsParams{Email: "a@b.c", Phone: "1"}); err == nil {
+		t.Error("findChats takes only one of email and phone")
+	}
+	if requests != 0 {
+		t.Errorf("refused calls must not spend a request, got %d", requests)
 	}
 }
