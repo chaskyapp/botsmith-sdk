@@ -65,3 +65,29 @@ func TestRedactionCoversSmithSegments(t *testing.T) {
 		t.Errorf("configured token leaked: %s", got)
 	}
 }
+
+// An organization bot's server takes the emoji and rejects a 0x key (G17); a
+// personal bot's takes the key. What either refuses is refused locally.
+func TestReactionFor(t *testing.T) {
+	const thumbs = "👍🏽"
+	cases := []struct{ token, in, want string }{
+		{smithToken, thumbs, thumbs},
+		{smithToken, "0x1F44D 0x1F3FD", thumbs},
+		{smithToken, "0x2764 0xFE0F", "❤️"},
+		{smithToken, "", ""},
+		{"bot:b1:00", thumbs, "0x1F44D 0x1F3FD"},
+		{"bot:b1:00", "0x1F44D", "0x1F44D"},
+		{"bot:b1:00", "", ""},
+	}
+	for _, c := range cases {
+		got, err := reactionFor(c.token, c.in)
+		if err != nil || got != c.want {
+			t.Errorf("reactionFor(%.6s, %q) = %q, %v; want %q", c.token, c.in, got, err, c.want)
+		}
+	}
+	for _, bad := range []string{"0x1f44d", "‮", strings.Repeat("a", 17)} {
+		if _, err := reactionFor(smithToken, bad); err == nil || !strings.Contains(err.Error(), DescInvalidCodePoint) {
+			t.Errorf("an organization bot must refuse %q locally, got %v", bad, err)
+		}
+	}
+}

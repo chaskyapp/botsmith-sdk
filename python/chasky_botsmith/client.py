@@ -14,7 +14,7 @@ from .commands import command_context_body, validate_command_context, validate_c
 from .errors import APIError, DownloadError, TransportError, UsageError
 from .files import MAX_DOCUMENT_BYTES, InputFile, mentions_field, multipart_body
 from .keyboard import validate_keyboard
-from .reactions import reaction_key
+from .reactions import reaction_for
 from .redact import redact_exception, token_segment
 from .types import (
     Attachment,
@@ -274,9 +274,11 @@ class Client:
 
         ``reaction`` is an emoji (``"👍"``), a canonical key (``"0x1F44D"``) or
         ``""``. It is converted with ``reaction_key`` here, and refused before
-        any request when it cannot be one (G17).
+        any request when it cannot be one (G17). An organization bot (a
+        ``bsmt1_`` token) sends the emoji itself instead: its server rejects a
+        ``0x`` key, so a canonical key is turned back into the emoji it names.
         """
-        key = reaction_key(reaction)
+        key = reaction_for(self._token, reaction)
         await self._call(
             "setMessageReaction",
             {"chat_id": chat_id, "message_id": message_id, "reaction": key},

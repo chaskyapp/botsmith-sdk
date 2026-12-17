@@ -2,7 +2,7 @@ import { commandContextBody, validateCommandContext, validateCommands } from "./
 import { ChaskyApiError, ChaskyDownloadError, ChaskyTransportError, ChaskyUsageError } from "./errors.js";
 import { MAX_DOCUMENT_BYTES, multipartBody, type InputFile } from "./files.js";
 import { fromWireKeyboard, toWireKeyboard, validateKeyboard } from "./keyboard.js";
-import { reactionKey } from "./reactions.js";
+import { reactionFor } from "./reactions.js";
 import { redactError, tokenSegment } from "./redact.js";
 import type {
   Attachment,
@@ -308,10 +308,12 @@ export class ChaskyBotClient {
    * it has changes nothing, so a retry is always safe.
    *
    * The reaction is converted to its code-point key here (`reactionKey`), and
-   * refused before any request when it cannot be one (G17).
+   * refused before any request when it cannot be one (G17). An organization bot
+   * (a `bsmt1_` token) sends the emoji itself instead: its server rejects a
+   * `0x` key, so a canonical key is turned back into the emoji it names.
    */
   async setMessageReaction(params: SetMessageReactionParams, signal?: AbortSignal): Promise<true> {
-    const reaction = reactionKey(params.reaction);
+    const reaction = reactionFor(this.token, params.reaction);
     await this.call<true>(
       "setMessageReaction",
       { chat_id: params.chatId, message_id: params.messageId, reaction },

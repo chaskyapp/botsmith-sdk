@@ -11,6 +11,8 @@ import httpx
 
 from chasky_botsmith import Client
 from chasky_botsmith.files import InputFile
+from chasky_botsmith.errors import UsageError
+from chasky_botsmith.reactions import reaction_for
 from chasky_botsmith.redact import redact_text, token_segment
 
 SMITH = "bsmt1_" + "0123456789abcdef" * 2 + "_" + ("Zz9-_Aa" * 7)[:43]
@@ -42,6 +44,20 @@ class SmithTokenTest(unittest.IsolatedAsyncioTestCase):
         for text in (f"failed: https://x/api/v1/{other}/getUpdates", f"https://x/api/v1/{other.upper()}/getUpdates"):
             self.assertNotIn("ffffffff", redact_text(text, SMITH).lower())
         self.assertNotIn("0123456789abcdef", redact_text(f"https://x/{SMITH}/y", SMITH))
+
+    def test_reaction_form_depends_on_the_kind_of_bot(self) -> None:
+        # An organization bot's server takes the emoji and rejects a 0x key
+        # (G17); a personal bot's takes the key.
+        thumbs = "👍🏽"
+        self.assertEqual(reaction_for(SMITH, thumbs), thumbs)
+        self.assertEqual(reaction_for(SMITH, "0x1F44D 0x1F3FD"), thumbs)
+        self.assertEqual(reaction_for(SMITH, "0x2764 0xFE0F"), "❤️")
+        self.assertEqual(reaction_for(SMITH, ""), "")
+        self.assertEqual(reaction_for("bot:b1:00", thumbs), "0x1F44D 0x1F3FD")
+        self.assertEqual(reaction_for("bot:b1:00", "0x1F44D"), "0x1F44D")
+        for bad in ("0x1f44d", "\u202e", "a" * 17):
+            with self.assertRaisesRegex(UsageError, "INVALID_CODE_POINT"):
+                reaction_for(SMITH, bad)
 
 
 if __name__ == "__main__":

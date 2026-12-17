@@ -1,0 +1,85 @@
+{
+  "id": "g17-smith-malformed-reaction-is-rejected-without-a-request",
+  "contractVersion": "1.0",
+  "guarantee": "G17",
+  "title": "A reaction the server would refuse is refused locally for an organization bot too",
+  "why": "Converting a key back to text must not make the SDK trust it: a string that looks like a key and is not canonical (lower case here) would otherwise be read as the literal characters 0x1f44d, and a control character or more than 16 code points is refused by the server of either kind of bot. The validation of G17 runs before the form is chosen, so nothing is sent for what the SDK already knew was invalid.",
+  "bot": {
+    "transport": "polling",
+    "token": "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "react": "0x1f44d"
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "atria:channel:ch_7",
+                  "type": "group",
+                  "surface": "atria",
+                  "title": "Equipo"
+                },
+                "date": 1795800095,
+                "text": "we shipped it"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": [
+      {
+        "contains": "INVALID_CODE_POINT"
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

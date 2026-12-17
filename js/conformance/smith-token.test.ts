@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { ChaskyBotClient } from "../src/client.js";
 import { fileFromBytes } from "../src/files.js";
+import { reactionFor } from "../src/reactions.js";
 import { redactText, tokenSegment } from "../src/redact.js";
 
 // An organization bot's token starts with bsmt1_ and travels as its own path
@@ -31,3 +32,17 @@ for (const text of [`fetch failed: https://x/api/v1/${other}/getUpdates`, `https
 assert.ok(!redactText(`https://x/${smith}/y`, smith).includes("0123456789abcdef"));
 
 console.log("smith-token: ok");
+
+// An organization bot's server takes the emoji and rejects a 0x key (G17); a
+// personal bot's takes the key. What either refuses is refused locally.
+const thumbs = "👍🏽";
+assert.equal(reactionFor(smith, thumbs), thumbs);
+assert.equal(reactionFor(smith, "0x1F44D 0x1F3FD"), thumbs);
+assert.equal(reactionFor(smith, "0x2764 0xFE0F"), "❤️");
+assert.equal(reactionFor(smith, ""), "");
+assert.equal(reactionFor("bot:b1:00", thumbs), "0x1F44D 0x1F3FD");
+assert.equal(reactionFor("bot:b1:00", "0x1F44D"), "0x1F44D");
+for (const bad of ["0x1f44d", "‮", "a".repeat(17)]) {
+  assert.throws(() => reactionFor(smith, bad), /INVALID_CODE_POINT/, bad);
+}
+console.log("smith-token reactions: ok");

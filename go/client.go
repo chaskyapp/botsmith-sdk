@@ -288,9 +288,11 @@ func (h *HistoryPager) Err() error { return h.err }
 // and asking for the one it has changes nothing, so a retry is always safe.
 //
 // The reaction is converted to its code-point key here (ReactionKey), and
-// refused before any request when it cannot be one (G17).
+// refused before any request when it cannot be one (G17). An organization bot
+// (a bsmt1_ token) sends the emoji itself instead: its server rejects a 0x key,
+// so a canonical key is turned back into the emoji it names.
 func (c *Client) SetMessageReaction(ctx context.Context, chatID ChatID, messageID MessageID, reaction string) error {
-	key, err := ReactionKey(reaction)
+	key, err := reactionFor(c.token, reaction)
 	if err != nil {
 		return err
 	}
