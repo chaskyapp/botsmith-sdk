@@ -1,6 +1,6 @@
 # botsmith-sdk — Client SDKs for the Chasky Bot API
 
-**Status: implemented in TypeScript, Go and Python — 56/56 conformance each.**
+**Status: implemented in TypeScript, Go and Python — 67/67 conformance each.**
 
 Monorepo for the SDKs a bot author installs to talk to the Chasky Bot API —
 filling the role `telegraf` and `python-telegram-bot` fill for Telegram.
@@ -13,9 +13,9 @@ decisions that belong to each bot author.
 
 | Delivery | Language | Package | Status |
 |---|---|---|---|
-| 1 | TypeScript | `@chasky/botsmith-sdk` | [`js/`](js/) — 56/56 conformance |
-| 2 | Go | `.../botsmith-sdk/go` | [`go/`](go/) — 56/56 conformance |
-| 3 | Python | `chasky-botsmith-sdk` | [`python/`](python/) — 56/56 conformance |
+| 1 | TypeScript | `@chasky/botsmith-sdk` | [`js/`](js/) — 67/67 conformance |
+| 2 | Go | `.../botsmith-sdk/go` | [`go/`](go/) — 67/67 conformance |
+| 3 | Python | `chasky-botsmith-sdk` | [`python/`](python/) — 67/67 conformance |
 
 ## Administration is a separate package, on purpose
 
@@ -77,7 +77,7 @@ webhooks **did** move and are about to be suspended, so the error carries them
 back: rebind them to a live key, then reactivate them. Details in §2.3 of the
 [contract](docs/00-spec.md).
 
-All three pass the same 56 cases. The order was TypeScript → Go → Python, for
+All three pass the same 67 cases. The order was TypeScript → Go → Python, for
 the reason in §5 of the contract: **a conformance suite proves nothing with a
 single consumer**, and Go was the cheapest second port because the team already
 writes it.
@@ -94,7 +94,7 @@ case is not a tested runner.
 - **[docs/01-organization.md](docs/01-organization.md)** — how that contract
   survives three implementations without drifting: layout, what is invariant and
   what is idiomatic, conformance suite, versioning, work order.
-- **[conformance/](conformance/)** — 56 shared cases that turn the guarantees
+- **[conformance/](conformance/)** — 67 shared cases that turn the guarantees
   into failing tests. They get written **before** any SDK, and every guarantee in
   the contract has at least one.
 
@@ -281,6 +281,100 @@ a button tap, and mentions never carry it.
 Absent is not empty: a missing handle stays missing and `""` stays `""`, and a
 value the SDK finds odd is passed through as it arrived, never fixed (G9).
 
+## Organization bots: chat ids and surfaces
+
+An organization bot (a "smith") lives in the organization's surfaces, not only
+in 1:1s and groups. Its token starts with `bsmt1_` and the SDK needs nothing
+else to tell it from a personal bot's `bot:{uuid}:{secret}`: the calls, the
+runtime and the shortcuts are the same ones.
+
+**The token path.** A personal token travels as `<base>/bot<TOKEN>/<method>`.
+An organization bot's token travels as `<base>/<TOKEN>/<method>`, with **no
+`bot` prefix**: the server hands a segment to the organization-bot resolver
+only when it starts with `bsmt1_`. It applies to every call, `sendDocument`
+included, and the redaction of G5 hides a `/bsmt1_…` segment in an error like
+any other token.
+
+**Chat ids.** A chat id of an organization bot is `<surface>:<type>:<id>`:
+
+| Surface | Chat id | New `chat.type` |
+|---|---|---|
+| Atria | `atria:channel:<id>` | none: the types it already had |
+| Atria | `atria:dm:<bot>:<user>` (the rest may contain `:`) | none: the types it already had |
+| Inbox | `inbox:thread:<opaque>` | `thread` |
+| Inbox | `inbox:conv:<opaque>` | `conversation` |
+| Maildesk | `maildesk:ticket:<id>` | `ticket` |
+
+The SDK keeps it **opaque**, like every id (G9): it never parses it, builds it
+or checks it. Take it from an update (`message.chat.id`) and send it back as it
+came; the reply shortcuts already do. **Never build one, and never store one in
+another shape**: a raw id, or the old `botdm:…` form, answers
+`400 CHAT_ID_INVALID`.
+
+**What an update adds.** All of these are absent unless the server sends them,
+and absent stays absent (a value is never filled in). Only an organization bot
+receives them. `surface` and `type` are plain strings, so a value this version
+does not know still arrives (G10).
+
+| Field | Meaning | TypeScript | Go | Python |
+|---|---|---|---|---|
+| `chat.surface` | `atria`, `inbox` or `maildesk` | `chat.surface` | `Chat.Surface` (`""` when absent) | `chat.surface` (`None`) |
+| `message.inbox_id` | The inbox the message belongs to | `inboxId` | `InboxID` (`""`) | `inbox_id` (`None`) |
+| `message.is_note` | An internal note | `isNote` (`true` or absent) | `IsNote` (`false`) | `is_note` (`False`) |
+| `message.has_attachments` | A Maildesk message has attachments the server does not list | `hasAttachments` (`true` or absent) | `HasAttachments` (`false`) | `has_attachments` (`False`) |
+| `from.email` | The sender's address, Maildesk only | `from.email` | `From.Email` (a `*string`) | `from_user.email` (`None`) |
+
+They are read wherever a message is decoded: in updates, in `getChatHistory`
+and in what `sendMessage` returns. `from.isBot` already existed.
+
+**A message that only says `has_attachments`.** A Maildesk message can arrive
+with an empty `text`, no `attachments` and `has_attachments: true`: the
+attachments exist but are not listed. With no file to give the attachment
+handler, it goes to the **text handler** like any message without attachments,
+with `text` empty, so a handler that answers every text should check
+`hasAttachments` first. It is never a crash and never a command.
+
+**Reactions.** A personal bot's reaction travels as a code-point key (see
+[History and reactions](#history-and-reactions)); an organization bot's server
+validates a real emoji and rejects a `0x…` key. With a `bsmt1_` token the SDK
+sends **the emoji itself**, and a canonical key you pass is turned back into the
+emoji it names. The refusals of G17 (control and bidirectional characters, more
+than 16 code points, a key that is not canonical) still happen before any
+request, and `""` still removes the reaction.
+
+**`origin_update_id`.** `sendMessage`, `sendDocument` (a text field of the form)
+and `setMessageReaction` accept the id of the update the message answers. It is
+a positive integer; it is sent only when you give it, the SDK **never fills it
+in from the event**, and a negative one is refused before any request (zero
+means not set).
+
+| | TypeScript | Go | Python |
+|---|---|---|---|
+| Raw call | `client.sendMessage({ chatId, text, originUpdateId })` | `SendMessageParams{OriginUpdateID: id}` | `await client.send_message(..., origin_update_id=id)` |
+| Reaction | `setMessageReaction({ ..., originUpdateId })` | `client.SetMessageReactionWith(ctx, chatID, messageID, reaction, chaskybot.ReactionOptions{OriginUpdateID: id})` | `await client.set_message_reaction(..., origin_update_id=id)` |
+| Shortcut | `ctx.reply(text, { originUpdateId })` | `e.ReplyWith(ctx, text, chaskybot.ReplyOptions{OriginUpdateID: id})` | `await event.reply(text, origin_update_id=id)` |
+
+The document shortcuts take it the same way (`replyWithDocument`,
+`ReplyDocument`, `reply_document`).
+
+**Errors.** All of these are answered by code and none is retried; none stops
+the bot.
+
+| Code | Description | When | The SDK |
+|---|---|---|---|
+| 400 | `CHAT_ID_INVALID` | The chat id is not `<surface>:<type>:<id>`: a raw id, or `botdm:…` | Reports it, no retry |
+| 400 | `METHOD_NOT_SUPPORTED_ON_SURFACE` | The method does not exist on that chat's surface | Reports it, no retry |
+| 400 | `METHOD_NOT_SUPPORTED_FOR_SMITH` | The method is not offered to organization bots | Reports it, no retry |
+| 403 | `SMITH_CAPABILITY_NOT_GRANTED` | The bot was not granted the capability the call needs | Reports it, no retry |
+| 403 | `SMITH_LOOP_PAUSED` | Five messages from the bot in a row in a chat where no member wrote; a member writing releases it, and so do 24 hours | Reports it, no retry, the bot lives on |
+| 403 | `SMITHS_DISABLED` | Organization bots are disabled | Reports it, no retry |
+| 403 | `SMITHS_NOT_AVAILABLE` | Organization bots are not available | Reports it, no retry |
+| 403 | `SMITHS_EXTERNAL_DISABLED` | External organization bots are disabled | Reports it, no retry |
+| 400 | `SMITH_ARCHIVED` | The bot is archived | Reports it, no retry |
+
+Each SDK names these descriptions as constants (`ErrorDescription.SmithLoopPaused`,
+`chaskybot.DescSmithLoopPaused`, `SMITH_LOOP_PAUSED`), like the others.
+
 ## Files
 
 A person can send a bot a document, a photo, a video, an audio or a voice
@@ -380,6 +474,9 @@ is refused by the SDK before any request, with a usage error naming
 `INVALID_CODE_POINT` (G17): a string that starts with `0x` but is not exactly
 that form (`0x1f44d`), more than 16 code points, control or bidirectional
 characters.
+
+An organization bot reacts with the emoji itself instead of the key; see
+[Organization bots: chat ids and surfaces](#organization-bots-chat-ids-and-surfaces).
 
 | | TypeScript | Go | Python |
 |---|---|---|---|

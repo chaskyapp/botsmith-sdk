@@ -72,6 +72,22 @@ are public: they require neither `x-secret` nor a session. Token format:
 `bot:{uuid}:{64-hex-secret}` — split it on the **last** `:`, because the `botID`
 already contains one.
 
+**Organization bots ("smiths")** authenticate with `bsmt1_{32 hex}_{43
+base64url}`, on the same routes. The path segment is built from the token as
+follows, and it is the only place the SDK reads a token's shape:
+
+```
+personal token  bot:{uuid}:{secret}   →  POST <base>/bot<TOKEN>/<method>
+smith token    bsmt1_{hex}_{secret}   →  POST <base>/<TOKEN>/<method>      (no "bot")
+```
+
+The server hands a segment to the smith resolver **only** when it starts with
+`bsmt1_`, so a smith token with the usual `bot` prefix reads as a malformed
+personal token and the bot never receives an update. The rule covers every call,
+`sendDocument` included. Redaction (§10.3) covers `/bsmt1_…` too. A smith's chat
+ids, fields, reactions and errors are in the README, "Organization bots: chat ids
+and surfaces".
+
 Envelope:
 
 ```
@@ -590,19 +606,29 @@ reading like badly translated TypeScript.
 ### 7.1 Domain types
 
 ```ts
-type ChatID    = string;  // "bot:{botID}:{userID}"  — ALWAYS a string
+type ChatID    = string;  // "bot:{botID}:{userID}"  — ALWAYS a string. Opaque (§9). A smith's is
+                          // "<surface>:<type>:<id>" (atria:channel:…, atria:dm:<bot>:<user>,
+                          // inbox:thread:…, inbox:conv:…, maildesk:ticket:…): taken from an
+                          // update and re-emitted as it came, never parsed, built or checked.
 type UserID    = string;  // "bot:{uuid}" or the human's id
 type MessageID = string;
 type UpdateID  = number;  // the ONLY numeric one. See §9.
 
 interface BotUser    { id: UserID; name: string; isBot?: boolean;
-                       username?: string }              // org bots: the person's handle there
-interface Chat       { id: ChatID; type: string; title?: string }   // type: "private" | "group" | anything later
+                       username?: string;               // org bots: the person's handle there
+                       email?: string }                 // smiths, Maildesk only
+interface Chat       { id: ChatID; type: string; title?: string;
+                       surface?: string }               // smiths: "atria" | "inbox" | "maildesk" | anything later
+                                                        // type: "private" | "group" | "thread" | "conversation" | "ticket" | anything later
 interface Mention    { userId: UserID; name: string }               // people only
 interface BotMessage { messageId: MessageID; from: BotUser; chat: Chat; date: Date; text: string;
                        mentions?: Mention[]; mentioned?: boolean;   // mentioned: THIS bot
                        replyToMessage?: { messageId: MessageID; from: BotUser; text: string };
-                       replyMarkup?: InlineKeyboardMarkup }        // only the bot's own messages
+                       replyMarkup?: InlineKeyboardMarkup;         // only the bot's own messages
+                       inboxId?: string;                           // smiths only, all four optional:
+                       isNote?: boolean;                           // an internal note
+                       hasAttachments?: boolean }                  // Maildesk: attachments exist, not listed;
+                                                                   // text may be "" with no attachments[]
 interface InlineKeyboardButton { text: string; callbackData?: string; url?: string }  // exactly one of the two
 interface InlineKeyboardMarkup { inlineKeyboard: InlineKeyboardButton[][] }
 interface CallbackQuery { id: string; from: BotUser; message?: BotMessage; data: string }
@@ -714,6 +740,8 @@ to read in full before writing a bot.
   duplicate.
 - **G5 — Token redaction on every error leaving the SDK.** Including transport
   errors, and recursively through `cause`, `stack` and any field carrying a URL.
+  A smith's token has no `bot` prefix in the path, and is redacted all the same.
+  (`g5`, two cases)
 - **G6 — Clamping `limit` and `timeout`.** A reasonable `timeout: 60` must not
   turn into a `400`; it is clamped to the server's maximum and a warning is
   emitted. The runtime's polling transport also **defaults an unset timeout to
@@ -737,11 +765,21 @@ to read in full before writing a bot.
 - **G9 — Identifiers are re-emitted exactly as received.** The SDK never converts
   an id (§9). The same holds for `from.username`, the handle an organization
   bot reads: passed through as it arrived, and absent when the server sent
-  none, never `""`.
+  none, never `""`. A smith's chat id (`<surface>:<type>:<id>`) is an id like
+  any other: re-emitted as it arrived, never parsed, built or validated by the
+  SDK, and a raw id answers `400 CHAT_ID_INVALID`. `origin_update_id` is the
+  other id a smith's send can carry: sent exactly as the author gave it, only
+  when given, never copied from the event. (`g9`)
 - **G10 — What the SDK does not know still reaches the author.** An unknown
   `chat.type`, an unknown update kind or an unknown field is passed through,
   never rejected, dropped or turned into an error: the server adds them without
   waiting for bots to update (group chats, `my_chat_member`, and files next).
+  A smith's `chat.surface`, its `thread`, `conversation` and `ticket` chat types
+  and its `inbox_id`, `is_note`, `has_attachments` and `from.email` fields are
+  in that group: they arrive when sent, are absent when not, and are never
+  filled in. A message that only says `has_attachments` (empty `text`, no
+  `attachments`) has no file to give the attachment handler, so it goes to the
+  text handler.
   Every update reaches the author's catch-all handler, with its raw form for the
   kinds the SDK has no type for. (`g10`)
 - **G11 — A `429` is an instruction to wait, never a stop.** The SDK waits at
@@ -795,6 +833,12 @@ to read in full before writing a bot.
   that code, before any request. `""` removes the bot's reaction. The call is
   idempotent, so the runtime's shortcut retries it like any transient
   failure. (`g17` pair)
+
+  **A smith takes the other form.** An organization bot's server validates a
+  real emoji and rejects a `0x…` key, so with a `bsmt1_` token the same
+  validation runs first and the call then sends the emoji: what the author wrote,
+  or the one a canonical key names, code point by code point. `""` still removes
+  the reaction. (`g17`, three cases)
 - **G18 — Inline keyboards travel in Telegram's names, and a tap is answered
   once.** A keyboard leaves as `reply_markup: {"inline_keyboard": [[...]]}`
   with `callback_data` and `url`, never the SDK's own field names, and each
@@ -862,6 +906,15 @@ to read in full before writing a bot.
   reported and never retried, and the bot lives on; `503
   BOT_TO_BOT_UNAVAILABLE` (the brake fails closed) is transient and resent
   with the **same** `Idempotency-Key` (G4). (`g20`, three cases)
+
+  The same holds for a smith's refusals, which are all business errors, by
+  code, reported and never retried, and none stops the bot: `403
+  SMITH_LOOP_PAUSED` (five smith messages in a row in a chat where no member
+  wrote; a member writing releases it, and so do 24 hours; no `retry_after`),
+  `403 SMITH_CAPABILITY_NOT_GRANTED`, `403 SMITHS_DISABLED`, `403
+  SMITHS_NOT_AVAILABLE`, `403 SMITHS_EXTERNAL_DISABLED`, `400
+  CHAT_ID_INVALID`, `400 METHOD_NOT_SUPPORTED_ON_SURFACE`, `400
+  METHOD_NOT_SUPPORTED_FOR_SMITH` and `400 SMITH_ARCHIVED`. (`g20`, one case)
 
 #### Administration (M1–M6)
 
@@ -1012,7 +1065,8 @@ Implementing the rule:
 
 1. Every error crossing the SDK boundary passes through a redactor that replaces
    the token with `<REDACTED>` in `message`, `stack`, and recursively in `cause`.
-2. Both the **token** and the path pattern `/bot<anything>/` are redacted, to
+2. Both the **token** and the path patterns `/bot<anything>/` and
+   `/bsmt1_<anything>/` (a smith's segment has no `bot` prefix) are redacted, to
    cover a token other than the configured one.
 3. The SDK **does not log on its own**. It emits events; logging is the author's
    call. But everything it emits is already redacted, so the author's decision
