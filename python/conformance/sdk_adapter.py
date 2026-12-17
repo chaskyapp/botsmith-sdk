@@ -38,6 +38,7 @@ class SDKBot:
         self.warnings: list[str] = []
         self.attachments_seen: list[dict[str, Any]] = []
         self.history_seen: list[dict[str, Any]] = []
+        self.messages_seen: list[dict[str, Any]] = []
         self.callbacks_seen: list[dict[str, Any]] = []
         self.commands_seen: list[list[dict[str, str]]] = []
         self._task: asyncio.Task[None] | None = None
@@ -78,6 +79,8 @@ class SDKBot:
             update_id = event.update.update_id
             if update_id in (spec.get("throwOnUpdateIds") or []):
                 raise RuntimeError(f"handler failed on update {update_id}")
+            if spec.get("recordMessages"):
+                self.messages_seen.append(_record_message(update_id, event.message))
             if spec.get("readHistory"):
                 message_ids: list[str] = []
                 async for page in event.history(limit=spec["readHistory"]["limit"]):
@@ -94,7 +97,11 @@ class SDKBot:
             if spec.get("kind") == "noop":
                 return
             if document is not None:
-                await event.reply_document(document, caption=spec["replyDocument"].get("caption"))
+                await event.reply_document(
+                    document,
+                    caption=spec["replyDocument"].get("caption"),
+                    origin_update_id=spec.get("originUpdateId"),
+                )
                 return
             # No mentions at all when the message had none: the SDK must not
             # send the key empty (G12).
@@ -110,6 +117,7 @@ class SDKBot:
                 spec.get("replyText") or event.message.text,
                 mentions=mentions,
                 reply_markup=reply_markup,
+                origin_update_id=spec.get("originUpdateId"),
             )
 
         if spec.get("recordCallbacks") or spec.get("answerCallback") or spec.get("editCallback") is not None:
@@ -228,6 +236,32 @@ class SDKBot:
     def _record(self, error: BaseException) -> None:
         code = error.code if isinstance(error, APIError) else None
         self.errors.append(ReportedError(message=str(error), code=code))
+
+
+def _record_message(update_id: int, m: BotMessage) -> dict[str, Any]:
+    """What the text handler received, back in wire names, so the case compares
+    one shape across languages (SCHEMA.md, ``messagesSeen``). An optional field
+    is in the record only when the SDK exposes it."""
+    chat: dict[str, Any] = {"id": m.chat.id, "type": m.chat.type}
+    if m.chat.title is not None:
+        chat["title"] = m.chat.title
+    if m.chat.surface is not None:
+        chat["surface"] = m.chat.surface
+    sender: dict[str, Any] = {"id": m.from_user.id, "name": m.from_user.name}
+    if m.from_user.is_bot is not None:
+        sender["is_bot"] = m.from_user.is_bot
+    if m.from_user.username is not None:
+        sender["username"] = m.from_user.username
+    if m.from_user.email is not None:
+        sender["email"] = m.from_user.email
+    record: dict[str, Any] = {"updateId": update_id, "text": m.text, "chat": chat, "from": sender}
+    if m.inbox_id is not None:
+        record["inbox_id"] = m.inbox_id
+    if m.is_note:
+        record["is_note"] = True
+    if m.has_attachments:
+        record["has_attachments"] = True
+    return record
 
 
 def _wire_callback_message(message: BotMessage) -> dict[str, Any]:

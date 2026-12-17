@@ -75,6 +75,11 @@ type HandlerSpec struct {
 	// ReplyKeyboard: the text reply carries this keyboard, given in wire
 	// names and built with the SDK's helpers (G18).
 	ReplyKeyboard []wireButtonsRow `json:"replyKeyboard"`
+	// OriginUpdateID: the reply, text or document, carries this update id.
+	OriginUpdateID int64 `json:"originUpdateId"`
+	// RecordMessages: the text handler records each message it receives, in
+	// wire names, for assert.messagesSeen (G10).
+	RecordMessages bool `json:"recordMessages"`
 	// RecordCallbacks registers a callback handler that records what it
 	// received (G18).
 	RecordCallbacks bool `json:"recordCallbacks"`
@@ -149,6 +154,9 @@ type Assertions struct {
 	AttachmentsSeen json.RawMessage `json:"attachmentsSeen"`
 	// HistorySeen: every history read, in order, compared exactly (G16).
 	HistorySeen json.RawMessage `json:"historySeen"`
+	// MessagesSeen: every message the text handler received, in order,
+	// compared exactly (G10).
+	MessagesSeen json.RawMessage `json:"messagesSeen"`
 	// CallbacksSeen: every run of the callback handler, in order, compared
 	// exactly (G18).
 	CallbacksSeen json.RawMessage `json:"callbacksSeen"`
@@ -178,6 +186,10 @@ type Case struct {
 			TimeoutSeconds int `json:"timeoutSeconds"`
 		} `json:"options"`
 		Handler HandlerSpec `json:"handler"`
+		// Token is the credential the case runs with; empty means the
+		// personal test token. {token} in a path or a notContains stands for
+		// it, so an organization bot's case can name a bsmt1_ token.
+		Token string `json:"token"`
 		// StartTwice asks the runner to call Start a second time (G1).
 		StartTwice bool `json:"startTwice"`
 	} `json:"bot"`

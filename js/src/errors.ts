@@ -97,6 +97,32 @@ export const ErrorDescription = {
    * was written; retried with the same Idempotency-Key like any 5xx (G20).
    */
   BotToBotUnavailable: "BOT_TO_BOT_UNAVAILABLE",
+  /**
+   * 400: the chat id is not an organization bot's `<surface>:<type>:<id>`. A
+   * raw id and the old `botdm:` form are both refused. Take the id from an
+   * update and send it back as it came.
+   */
+  ChatIdInvalid: "CHAT_ID_INVALID",
+  /** 400: the method is not supported on the surface the chat belongs to. */
+  MethodNotSupportedOnSurface: "METHOD_NOT_SUPPORTED_ON_SURFACE",
+  /** 400: the method is not supported for organization bots. */
+  MethodNotSupportedForSmith: "METHOD_NOT_SUPPORTED_FOR_SMITH",
+  /** 403: the bot has not been granted the capability the call needs. */
+  SmithCapabilityNotGranted: "SMITH_CAPABILITY_NOT_GRANTED",
+  /**
+   * 403: the bot wrote five messages in a row in a chat where no member wrote.
+   * A member writing releases it, and so do 24 hours. No `retryAfter`; never
+   * retried, and the bot lives on.
+   */
+  SmithLoopPaused: "SMITH_LOOP_PAUSED",
+  /** 403: organization bots are disabled. */
+  SmithsDisabled: "SMITHS_DISABLED",
+  /** 403: organization bots are not available. */
+  SmithsNotAvailable: "SMITHS_NOT_AVAILABLE",
+  /** 403: external organization bots are disabled. */
+  SmithsExternalDisabled: "SMITHS_EXTERNAL_DISABLED",
+  /** 400: the bot is archived. */
+  SmithArchived: "SMITH_ARCHIVED",
 } as const;
 
 /** The request never produced an envelope: network, DNS, abort, bad JSON. */

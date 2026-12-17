@@ -1,0 +1,113 @@
+{
+  "id": "g20-smith-loop-paused-is-not-retried-and-does-not-stop-the-bot",
+  "contractVersion": "1.0",
+  "guarantee": "G20",
+  "title": "A 403 SMITH_LOOP_PAUSED on a send is reported once, never resent, and the bot keeps polling",
+  "why": "An organization bot that wrote five messages in a row in a chat where no member wrote is paused: the next send answers 403 SMITH_LOOP_PAUSED, with no retry_after, and nothing was written. Waiting does not lift it (a member writing does, or 24 hours), so a retry spends quota on a refusal that will not change; and an SDK that reads any 403 as 'this bot is barred' stops a bot whose only problem is one chat. It is a business error of that one send: reported to the author, and the next update still arrives.",
+  "bot": {
+    "transport": "polling",
+    "token": "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "reply",
+      "replyText": "ok"
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "atria:channel:ch_7",
+                  "type": "group",
+                  "surface": "atria",
+                  "title": "Equipo"
+                },
+                "date": 1795800095,
+                "text": "hola"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/sendMessage",
+        "headers": {
+          "Idempotency-Key": "$any"
+        },
+        "body": {
+          "chat_id": "atria:channel:ch_7",
+          "text": "ok"
+        }
+      },
+      "respond": {
+        "status": 403,
+        "body": {
+          "ok": false,
+          "error_code": 403,
+          "description": "SMITH_LOOP_PAUSED"
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "handlerRuns": [
+      {
+        "updateId": 5,
+        "times": 1
+      }
+    ],
+    "errorsReported": [
+      {
+        "code": 403,
+        "contains": "SMITH_LOOP_PAUSED"
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

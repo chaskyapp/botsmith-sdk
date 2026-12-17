@@ -75,6 +75,24 @@ func ReactionKey(reaction string) (string, error) {
 	return strings.Join(pieces, " "), nil
 }
 
+// reactionFor is what a reaction travels as for this token (G17). A personal
+// bot sends the code-point key. An organization bot's server validates a real
+// emoji and rejects a 0x key, so it sends the emoji: what the author wrote, or
+// the one a canonical key names. Both go through ReactionKey first, so what is
+// refused for one kind is refused for the other.
+func reactionFor(token, reaction string) (string, error) {
+	key, err := ReactionKey(reaction)
+	if err != nil || !strings.HasPrefix(token, SmithTokenPrefix) {
+		return key, err
+	}
+	var emoji strings.Builder
+	for _, piece := range strings.Fields(key) {
+		n, _ := strconv.ParseUint(piece[2:], 16, 32) // canonical by now
+		emoji.WriteRune(rune(n))
+	}
+	return emoji.String(), nil
+}
+
 // isBidiControl is Unicode's Bidi_Control set: they reorder the text around
 // the chip.
 func isBidiControl(r rune) bool {

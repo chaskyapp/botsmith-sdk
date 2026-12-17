@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -68,6 +69,9 @@ type SendDocumentParams struct {
 	ReplyMarkup *InlineKeyboardMarkup
 	// IdempotencyKey is managed by the runtime; see G4.
 	IdempotencyKey string
+	// OriginUpdateID is as in SendMessageParams; it goes as a text field of
+	// the form.
+	OriginUpdateID UpdateID
 }
 
 // SendDocument sends a file, streamed as multipart with its length (G15).
@@ -93,6 +97,9 @@ func (c *Client) SendDocument(ctx context.Context, p SendDocumentParams) (*Messa
 			return nil, err
 		}
 	}
+	if err := checkOriginUpdateID("sendDocument", p.OriginUpdateID); err != nil {
+		return nil, err
+	}
 
 	fields := [][2]string{{"chat_id", p.ChatID}}
 	if p.Caption != "" {
@@ -100,6 +107,9 @@ func (c *Client) SendDocument(ctx context.Context, p SendDocumentParams) (*Messa
 	}
 	if p.ReplyToMessageID != "" {
 		fields = append(fields, [2]string{"reply_to_message_id", p.ReplyToMessageID})
+	}
+	if p.OriginUpdateID > 0 {
+		fields = append(fields, [2]string{"origin_update_id", strconv.FormatInt(p.OriginUpdateID, 10)})
 	}
 	// Only when there is something to send, as in SendMessage (G12).
 	if len(p.Mentions) > 0 {

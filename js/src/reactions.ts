@@ -1,4 +1,5 @@
 import { ChaskyUsageError } from "./errors.js";
+import { SMITH_TOKEN_PREFIX } from "./redact.js";
 
 /** The server's ceiling on code points in one reaction key. */
 export const MAX_REACTION_CODE_POINTS = 16;
@@ -44,6 +45,22 @@ export function reactionKey(reaction: string): string {
     if (point < 0x20 || BIDI_CONTROLS.has(point)) invalid(reaction, "control characters are not part of any emoji");
   }
   return points.map((point) => `0x${point.toString(16).toUpperCase()}`).join(" ");
+}
+
+/**
+ * What a reaction travels as for this token (G17). A personal bot sends the
+ * code-point key. An organization bot's server validates a real emoji and
+ * rejects a `0x` key, so it sends the emoji: what the author wrote, or the one
+ * a canonical key names. Both go through `reactionKey` first, so what is
+ * refused for one kind is refused for the other.
+ */
+export function reactionFor(token: string, reaction: string): string {
+  const key = reactionKey(reaction);
+  if (!token.startsWith(SMITH_TOKEN_PREFIX) || key === "") return key;
+  return key
+    .split(" ")
+    .map((piece) => String.fromCodePoint(Number.parseInt(piece.slice(2), 16)))
+    .join("");
 }
 
 function invalid(reaction: string, why: string): never {

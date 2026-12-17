@@ -18,11 +18,19 @@ from .matchers import Captures, match_headers, match_partial
 #: A fixed test credential. Never a real token; cases refer to it as {token}.
 TEST_TOKEN = "bot:b1:" + "0" * 64
 
+
+def _token_of(case: dict[str, Any]) -> str:
+    """The credential a case runs with: the one it names in ``bot.token``, else
+    the personal TEST_TOKEN. An organization bot's token is the same kind of
+    fixed, fake value (see SCHEMA.md)."""
+    return case.get("bot", {}).get("token") or TEST_TOKEN
+
+
 DEFAULT_TIMEOUT = 5.0
 #: After the exchanges run out, how long to watch for a request that should not come.
 IDLE_GRACE = 0.2
 
-_BOT_PATH = re.compile(r"/bot[^/\s]+")
+_BOT_PATH = re.compile(r"/(?:bot|bsmt1_)[^/\s]+")
 
 
 @dataclass(slots=True)
@@ -102,7 +110,7 @@ async def run_case(
         bot = factory(
             BotOptions(
                 base_url=fake.base_url,
-                token=TEST_TOKEN,
+                token=_token_of(case),
                 limit=options.get("limit"),
                 timeout_seconds=options.get("timeoutSeconds"),
                 handler=case["bot"]["handler"],
@@ -139,6 +147,7 @@ async def run_case(
         failures.extend(_check_assertions(case, bot, second_start_rejected, stop_duration))
         failures.extend(_check_attachments_seen(case, bot, base_url))
         failures.extend(_check_history_seen(case, bot))
+        failures.extend(_check_messages_seen(case, bot))
         failures.extend(_check_callbacks_seen(case, bot))
         failures.extend(_check_commands_seen(case, bot))
     return failures
@@ -166,6 +175,18 @@ def _check_history_seen(case: dict[str, Any], bot: BotUnderTest) -> list[Failure
     if expected == actual:
         return []
     return [Failure("assert.historySeen", f"expected {expected}, got {actual}")]
+
+
+def _check_messages_seen(case: dict[str, Any], bot: BotUnderTest) -> list[Failure]:
+    """Exact, in order: a dropped, renamed or invented field of a message is the defect."""
+    want = case.get("assert", {}).get("messagesSeen")
+    if want is None:
+        return []
+    expected = _canonical(want)
+    actual = _canonical(getattr(bot, "messages_seen", []))
+    if expected == actual:
+        return []
+    return [Failure("assert.messagesSeen", f"expected {expected}, got {actual}")]
 
 
 def _check_callbacks_seen(case: dict[str, Any], bot: BotUnderTest) -> list[Failure]:
@@ -330,7 +351,7 @@ def _check_requests(case: dict[str, Any], fake: FakeServer) -> list[Failure]:
         # separately so a query can be partially matched like a body.
         actual_path, _, actual_query = actual.path.partition("?")
         if expected.get("path"):
-            want = expected["path"].replace("{token}", TEST_TOKEN)
+            want = expected["path"].replace("{token}", _token_of(case))
             if want != actual_path:
                 problems.append(
                     (index + 1, f"expected path {redact(want)}, got {redact(actual_path)}")
@@ -459,7 +480,7 @@ def _check_assertions(
                 )
             )
         if expected.get("notContains"):
-            needle = expected["notContains"].replace("{token}", TEST_TOKEN)
+            needle = expected["notContains"].replace("{token}", _token_of(case))
             if needle in actual.message:
                 failures.append(
                     Failure(
@@ -488,4 +509,4 @@ def _check_assertions(
 
 def redact(text: str) -> str:
     """The runner prints paths, and paths carry the token."""
-    return _BOT_PATH.sub("/bot<TOKEN>", text.replace(TEST_TOKEN, "<TOKEN>"))
+    return _BOT_PATH.sub("/<TOKEN>", text.replace(TEST_TOKEN, "<TOKEN>"))

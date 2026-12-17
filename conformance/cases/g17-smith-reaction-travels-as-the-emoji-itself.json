@@ -1,0 +1,99 @@
+{
+  "id": "g17-smith-reaction-travels-as-the-emoji-itself",
+  "contractVersion": "1.0",
+  "guarantee": "G17",
+  "title": "An emoji given to setMessageReaction by an organization bot leaves as the emoji, not as its code-point key",
+  "why": "The two kinds of bot take a reaction in different forms. A personal bot sends a key of code points (0x1F44D), and the server of an organization bot validates that the value is a real emoji and rejects a 0x key. An SDK that applies the personal conversion to every token never gets an organization bot to react at all, and the author cannot tell why: the emoji they wrote is exactly what the other kind of bot accepts.",
+  "bot": {
+    "transport": "polling",
+    "token": "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "react": "👍🏽"
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "atria:channel:ch_7",
+                  "type": "group",
+                  "surface": "atria",
+                  "title": "Equipo"
+                },
+                "date": 1795800095,
+                "text": "we shipped it"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/setMessageReaction",
+        "body": {
+          "chat_id": "atria:channel:ch_7",
+          "message_id": "m5",
+          "reaction": "👍🏽"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": true
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": []
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

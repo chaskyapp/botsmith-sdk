@@ -151,15 +151,34 @@ type SendMessageParams struct {
 	// ReplyMarkup is the buttons under the message. Refused before any request
 	// when the server would refuse it (G18); build it with InlineKeyboard.
 	ReplyMarkup *InlineKeyboardMarkup
+	// OriginUpdateID is the update this message answers. Only an organization
+	// bot uses it, and only when set: zero leaves it out, and the SDK never
+	// fills it in from the event. A negative one is refused before any request.
+	OriginUpdateID UpdateID
+}
+
+// checkOriginUpdateID refuses what the server cannot take: the field is a
+// positive int64, and zero is "not set".
+func checkOriginUpdateID(method string, id UpdateID) error {
+	if id < 0 {
+		return &UsageError{Message: fmt.Sprintf("%s: OriginUpdateID must be positive, got %d", method, id)}
+	}
+	return nil
 }
 
 func (c *Client) SendMessage(ctx context.Context, p SendMessageParams) (*Message, error) {
 	if p.Text == "" {
 		return nil, &UsageError{Message: "sendMessage requires a non-empty text"}
 	}
+	if err := checkOriginUpdateID("sendMessage", p.OriginUpdateID); err != nil {
+		return nil, err
+	}
 	body := map[string]any{"chat_id": p.ChatID, "text": p.Text}
 	if p.ReplyToMessageID != "" {
 		body["reply_to_message_id"] = p.ReplyToMessageID
+	}
+	if p.OriginUpdateID > 0 {
+		body["origin_update_id"] = p.OriginUpdateID
 	}
 	if len(p.Mentions) > 0 {
 		body["mentions"] = p.Mentions
@@ -288,15 +307,35 @@ func (h *HistoryPager) Err() error { return h.err }
 // and asking for the one it has changes nothing, so a retry is always safe.
 //
 // The reaction is converted to its code-point key here (ReactionKey), and
-// refused before any request when it cannot be one (G17).
+// refused before any request when it cannot be one (G17). An organization bot
+// (a bsmt1_ token) sends the emoji itself instead: its server rejects a 0x key,
+// so a canonical key is turned back into the emoji it names.
 func (c *Client) SetMessageReaction(ctx context.Context, chatID ChatID, messageID MessageID, reaction string) error {
-	key, err := ReactionKey(reaction)
+	return c.SetMessageReactionWith(ctx, chatID, messageID, reaction, ReactionOptions{})
+}
+
+// ReactionOptions are the optional parts of SetMessageReactionWith.
+type ReactionOptions struct {
+	// OriginUpdateID is the update this reaction answers, as in
+	// SendMessageParams. Zero leaves it out.
+	OriginUpdateID UpdateID
+}
+
+// SetMessageReactionWith is SetMessageReaction plus options.
+func (c *Client) SetMessageReactionWith(ctx context.Context, chatID ChatID, messageID MessageID, reaction string, o ReactionOptions) error {
+	key, err := reactionFor(c.token, reaction)
 	if err != nil {
+		return err
+	}
+	if err := checkOriginUpdateID("setMessageReaction", o.OriginUpdateID); err != nil {
 		return err
 	}
 	// The key may be empty and must still go out: that is how a reaction is
 	// removed.
 	body := map[string]any{"chat_id": chatID, "message_id": messageID, "reaction": key}
+	if o.OriginUpdateID > 0 {
+		body["origin_update_id"] = o.OriginUpdateID
+	}
 	var ok bool
 	return c.call(ctx, "setMessageReaction", body, nil, &ok)
 }
@@ -620,7 +659,7 @@ func (c *Client) call(ctx context.Context, method string, body any, headers map[
 // size, sent as Content-Length.
 func (c *Client) send(ctx context.Context, client *http.Client, method string, body io.Reader, length int64,
 	contentType string, headers map[string]string, out any) error {
-	endpoint := c.baseURL + "/bot" + c.token + "/" + method
+	endpoint := c.baseURL + "/" + tokenSegment(c.token) + "/" + method
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, body)
 	if err != nil {

@@ -109,6 +109,28 @@ BOT_TO_BOT_PAUSED = "BOT_TO_BOT_PAUSED"
 #: group's bot-to-bot counter and refused rather than risk a loop. Nothing was
 #: written; retried with the same Idempotency-Key like any 5xx (G20).
 BOT_TO_BOT_UNAVAILABLE = "BOT_TO_BOT_UNAVAILABLE"
+#: 400: the chat id is not an organization bot's ``<surface>:<type>:<id>``. A raw
+#: id and the old ``botdm:`` form are both refused. Take the id from an update
+#: and send it back as it came.
+CHAT_ID_INVALID = "CHAT_ID_INVALID"
+#: 400: the method is not supported on the surface the chat belongs to.
+METHOD_NOT_SUPPORTED_ON_SURFACE = "METHOD_NOT_SUPPORTED_ON_SURFACE"
+#: 400: the method is not supported for organization bots.
+METHOD_NOT_SUPPORTED_FOR_SMITH = "METHOD_NOT_SUPPORTED_FOR_SMITH"
+#: 403: the bot has not been granted the capability the call needs.
+SMITH_CAPABILITY_NOT_GRANTED = "SMITH_CAPABILITY_NOT_GRANTED"
+#: 403: the bot wrote five messages in a row in a chat where no member wrote. A
+#: member writing releases it, and so do 24 hours. No ``retry_after``; never
+#: retried, and the bot lives on.
+SMITH_LOOP_PAUSED = "SMITH_LOOP_PAUSED"
+#: 403: organization bots are disabled.
+SMITHS_DISABLED = "SMITHS_DISABLED"
+#: 403: organization bots are not available.
+SMITHS_NOT_AVAILABLE = "SMITHS_NOT_AVAILABLE"
+#: 403: external organization bots are disabled.
+SMITHS_EXTERNAL_DISABLED = "SMITHS_EXTERNAL_DISABLED"
+#: 400: the bot is archived.
+SMITH_ARCHIVED = "SMITH_ARCHIVED"
 
 ErrorClass = Literal["terminal", "business", "transient"]
 ErrorSource = Literal["poll", "call"]

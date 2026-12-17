@@ -30,6 +30,9 @@ type ReplyOptions struct {
 	// ReplyMarkup is the buttons under the reply, built with InlineKeyboard
 	// (G18).
 	ReplyMarkup *InlineKeyboardMarkup
+	// OriginUpdateID is the update this reply answers, for an organization
+	// bot. It is never filled in from the event: zero leaves it out.
+	OriginUpdateID UpdateID
 }
 
 // Reply sends to this update's chat with a managed Idempotency-Key.
@@ -43,6 +46,7 @@ func (e *Event) ReplyWith(ctx context.Context, text string, o ReplyOptions) (*Me
 		ReplyToMessageID: o.ReplyToMessageID,
 		Mentions:         o.Mentions,
 		ReplyMarkup:      o.ReplyMarkup,
+		OriginUpdateID:   o.OriginUpdateID,
 		// G9: the chat id goes back exactly as it arrived. Never parsed, never
 		// rebuilt — a real chat id carries "bot:" twice, and anything that
 		// takes it apart breaks against a live server.
@@ -60,6 +64,8 @@ type DocumentOptions struct {
 	Mentions         map[string]UserID
 	// ReplyMarkup is the buttons under the document (G18).
 	ReplyMarkup *InlineKeyboardMarkup
+	// OriginUpdateID is as in ReplyOptions.
+	OriginUpdateID UpdateID
 }
 
 // ReplyDocument sends a file to this update's chat with a managed
@@ -74,6 +80,7 @@ func (e *Event) ReplyDocument(ctx context.Context, file InputFile, o DocumentOpt
 			ReplyToMessageID: o.ReplyToMessageID,
 			Mentions:         o.Mentions,
 			ReplyMarkup:      o.ReplyMarkup,
+			OriginUpdateID:   o.OriginUpdateID,
 			IdempotencyKey:   key,
 		})
 	}, e.attempts, e.onError)

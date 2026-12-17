@@ -2,8 +2,8 @@ import { commandContextBody, validateCommandContext, validateCommands } from "./
 import { ChaskyApiError, ChaskyDownloadError, ChaskyTransportError, ChaskyUsageError } from "./errors.js";
 import { MAX_DOCUMENT_BYTES, multipartBody, type InputFile } from "./files.js";
 import { fromWireKeyboard, toWireKeyboard, validateKeyboard } from "./keyboard.js";
-import { reactionKey } from "./reactions.js";
-import { redactError } from "./redact.js";
+import { reactionFor } from "./reactions.js";
+import { redactError, tokenSegment } from "./redact.js";
 import type {
   Attachment,
   BotCommand,
@@ -73,6 +73,12 @@ export interface SendMessageParams {
    * would refuse it (G18); build it with `inlineKeyboard`.
    */
   replyMarkup?: InlineKeyboardMarkup | undefined;
+  /**
+   * The update this message answers. Only an organization bot uses it, and only
+   * when set: the SDK never fills it in from the event. A positive integer;
+   * `0` leaves it out, anything else is refused before any request.
+   */
+  originUpdateId?: number | undefined;
 }
 
 export interface SendDocumentParams {
@@ -85,6 +91,8 @@ export interface SendDocumentParams {
   mentions?: Record<string, UserID> | undefined;
   /** As in sendMessage. */
   replyMarkup?: InlineKeyboardMarkup | undefined;
+  /** As in sendMessage; it goes as a text field of the form. */
+  originUpdateId?: number | undefined;
 }
 
 export interface AnswerCallbackQueryParams {
@@ -146,6 +154,8 @@ export interface SetMessageReactionParams {
    * bot's reaction. Converted with `reactionKey` before sending (G17).
    */
   reaction: string;
+  /** As in sendMessage: the update this reaction answers. */
+  originUpdateId?: number | undefined;
 }
 
 /** A 1:1 wrapper over the four methods. No loop, no state beyond configuration. */
@@ -205,8 +215,10 @@ export class ChaskyBotClient {
     options: { idempotencyKey?: string | undefined; signal?: AbortSignal | undefined } = {},
   ): Promise<BotMessage> {
     if (!params.text) throw new ChaskyUsageError("sendMessage requires a non-empty text");
+    const origin = originUpdateId("sendMessage", params.originUpdateId);
     const body: Record<string, unknown> = { chat_id: params.chatId, text: params.text };
     if (params.replyToMessageId !== undefined) body["reply_to_message_id"] = params.replyToMessageId;
+    if (origin !== undefined) body["origin_update_id"] = origin;
     // Only when there is something to send: the server rejects a null (M1, G12).
     if (params.mentions && Object.keys(params.mentions).length > 0) body["mentions"] = params.mentions;
     if (params.replyMarkup !== undefined) {
@@ -241,8 +253,10 @@ export class ChaskyBotClient {
     }
     if (size <= 0) throw new ChaskyUsageError(`FILE_REQUIRED: ${params.document.fileName} is empty`);
     if (params.replyMarkup !== undefined) validateKeyboard(params.replyMarkup);
+    const origin = originUpdateId("sendDocument", params.originUpdateId);
 
     const fields: Record<string, string> = { chat_id: params.chatId };
+    if (origin !== undefined) fields["origin_update_id"] = String(origin);
     if (params.caption) fields["caption"] = params.caption;
     if (params.replyToMessageId !== undefined) fields["reply_to_message_id"] = params.replyToMessageId;
     // Only when there is something to send, as in sendMessage (G12).
@@ -308,13 +322,21 @@ export class ChaskyBotClient {
    * it has changes nothing, so a retry is always safe.
    *
    * The reaction is converted to its code-point key here (`reactionKey`), and
-   * refused before any request when it cannot be one (G17).
+   * refused before any request when it cannot be one (G17). An organization bot
+   * (a `bsmt1_` token) sends the emoji itself instead: its server rejects a
+   * `0x` key, so a canonical key is turned back into the emoji it names.
    */
   async setMessageReaction(params: SetMessageReactionParams, signal?: AbortSignal): Promise<true> {
-    const reaction = reactionKey(params.reaction);
+    const reaction = reactionFor(this.token, params.reaction);
+    const origin = originUpdateId("setMessageReaction", params.originUpdateId);
     await this.call<true>(
       "setMessageReaction",
-      { chat_id: params.chatId, message_id: params.messageId, reaction },
+      {
+        chat_id: params.chatId,
+        message_id: params.messageId,
+        reaction,
+        ...(origin !== undefined ? { origin_update_id: origin } : {}),
+      },
       { signal },
     );
     return true;
@@ -518,7 +540,7 @@ export class ChaskyBotClient {
     body: unknown,
     options: { headers?: Record<string, string>; signal?: AbortSignal | undefined },
   ): Promise<T> {
-    const url = `${this.baseUrl}/bot${this.token}/${method}`;
+    const url = `${this.baseUrl}/${tokenSegment(this.token)}/${method}`;
     // A stream is a prepared body (sendDocument); anything else is JSON.
     const streamed = body instanceof ReadableStream;
     let response: Response;
@@ -561,15 +583,31 @@ export class ChaskyBotClient {
   }
 }
 
+/**
+ * origin_update_id is a positive integer, and 0 or undefined is "not set": the
+ * field is left out. Anything else is refused here, before any request.
+ */
+function originUpdateId(method: string, value: number | undefined): number | undefined {
+  if (value === undefined || value === 0) return undefined;
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new ChaskyUsageError(`${method}: originUpdateId must be a positive integer, got ${value}`);
+  }
+  return value;
+}
+
 function toUser(raw: WireUser | undefined): BotUser {
   const user: BotUser = { id: raw?.id ?? "", name: raw?.name ?? "" };
   if (typeof raw?.is_bot === "boolean") user.isBot = raw.is_bot;
   if (typeof raw?.username === "string") user.username = raw.username;
+  if (typeof raw?.email === "string") user.email = raw.email;
   return user;
 }
 
 function toChat(raw: WireChat): Chat {
-  return raw.title === undefined ? { id: raw.id, type: raw.type } : { id: raw.id, type: raw.type, title: raw.title };
+  const chat: Chat = { id: raw.id, type: raw.type };
+  if (raw.title !== undefined) chat.title = raw.title;
+  if (typeof raw.surface === "string") chat.surface = raw.surface;
+  return chat;
 }
 
 function toBotMessage(raw: WireBotMessage): BotMessage {
@@ -590,6 +628,9 @@ function toBotMessage(raw: WireBotMessage): BotMessage {
   if (reply) message.replyToMessage = { messageId: reply.message_id, from: toUser(reply.from), text: reply.text ?? "" };
   const markup = fromWireKeyboard(raw.reply_markup);
   if (markup) message.replyMarkup = markup;
+  if (typeof raw.inbox_id === "string") message.inboxId = raw.inbox_id;
+  if (raw.is_note) message.isNote = true;
+  if (raw.has_attachments) message.hasAttachments = true;
   return message;
 }
 

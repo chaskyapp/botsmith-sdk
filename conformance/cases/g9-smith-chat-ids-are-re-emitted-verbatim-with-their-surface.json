@@ -1,0 +1,377 @@
+{
+  "id": "g9-smith-chat-ids-are-re-emitted-verbatim-with-their-surface",
+  "contractVersion": "1.0",
+  "guarantee": "G9",
+  "title": "An organization bot's chat id (<surface>:<type>:<id>) goes back exactly as it arrived, and chat.surface and the new chat types reach the handler",
+  "why": "An organization bot's chat ids carry their own shape: atria:channel:<id>, atria:dm:<bot>:<user> (the rest may hold colons), inbox:thread:<opaque>, inbox:conv:<opaque>, maildesk:ticket:<id>. The server answers 400 CHAT_ID_INVALID to a raw id or to the old botdm: form, so a reply is only possible if the id goes back untouched. An SDK that splits it on the first colon, strips the surface or re-quotes the rest addresses a chat that does not exist. chat.surface and the thread, conversation and ticket types are values the SDK has no list for: they reach the author as strings, never rejected (G10).",
+  "bot": {
+    "transport": "polling",
+    "token": "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "reply",
+      "replyText": "ok",
+      "recordMessages": true
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "atria:channel:ch_7",
+                  "type": "group",
+                  "surface": "atria"
+                },
+                "date": 1795800005,
+                "text": "hola"
+              }
+            },
+            {
+              "update_id": 6,
+              "message": {
+                "message_id": "m6",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "atria:dm:bot_1:user_9",
+                  "type": "private",
+                  "surface": "atria"
+                },
+                "date": 1795800006,
+                "text": "hola"
+              }
+            },
+            {
+              "update_id": 7,
+              "message": {
+                "message_id": "m7",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "inbox:thread:th-Zk9_x",
+                  "type": "thread",
+                  "surface": "inbox"
+                },
+                "date": 1795800007,
+                "text": "hola"
+              }
+            },
+            {
+              "update_id": 8,
+              "message": {
+                "message_id": "m8",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "inbox:conv:cv-Qw3:a",
+                  "type": "conversation",
+                  "surface": "inbox"
+                },
+                "date": 1795800008,
+                "text": "hola"
+              }
+            },
+            {
+              "update_id": 9,
+              "message": {
+                "message_id": "m9",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "maildesk:ticket:tk-5",
+                  "type": "ticket",
+                  "surface": "maildesk"
+                },
+                "date": 1795800009,
+                "text": "hola"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/sendMessage",
+        "body": {
+          "chat_id": "atria:channel:ch_7",
+          "text": "ok"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": "r5",
+            "chat": {
+              "id": "atria:channel:ch_7",
+              "type": "group",
+              "surface": "atria"
+            },
+            "date": 1795800100,
+            "text": "ok"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/sendMessage",
+        "body": {
+          "chat_id": "atria:dm:bot_1:user_9",
+          "text": "ok"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": "r6",
+            "chat": {
+              "id": "atria:dm:bot_1:user_9",
+              "type": "private",
+              "surface": "atria"
+            },
+            "date": 1795800100,
+            "text": "ok"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/sendMessage",
+        "body": {
+          "chat_id": "inbox:thread:th-Zk9_x",
+          "text": "ok"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": "r7",
+            "chat": {
+              "id": "inbox:thread:th-Zk9_x",
+              "type": "thread",
+              "surface": "inbox"
+            },
+            "date": 1795800100,
+            "text": "ok"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/sendMessage",
+        "body": {
+          "chat_id": "inbox:conv:cv-Qw3:a",
+          "text": "ok"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": "r8",
+            "chat": {
+              "id": "inbox:conv:cv-Qw3:a",
+              "type": "conversation",
+              "surface": "inbox"
+            },
+            "date": 1795800100,
+            "text": "ok"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/sendMessage",
+        "body": {
+          "chat_id": "maildesk:ticket:tk-5",
+          "text": "ok"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": "r9",
+            "chat": {
+              "id": "maildesk:ticket:tk-5",
+              "type": "ticket",
+              "surface": "maildesk"
+            },
+            "date": 1795800100,
+            "text": "ok"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 10
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": [],
+    "handlerRuns": [
+      {
+        "updateId": 5,
+        "times": 1
+      },
+      {
+        "updateId": 6,
+        "times": 1
+      },
+      {
+        "updateId": 7,
+        "times": 1
+      },
+      {
+        "updateId": 8,
+        "times": 1
+      },
+      {
+        "updateId": 9,
+        "times": 1
+      }
+    ],
+    "messagesSeen": [
+      {
+        "updateId": 5,
+        "text": "hola",
+        "chat": {
+          "id": "atria:channel:ch_7",
+          "type": "group",
+          "surface": "atria"
+        },
+        "from": {
+          "id": "u1",
+          "name": "Ana",
+          "is_bot": false
+        }
+      },
+      {
+        "updateId": 6,
+        "text": "hola",
+        "chat": {
+          "id": "atria:dm:bot_1:user_9",
+          "type": "private",
+          "surface": "atria"
+        },
+        "from": {
+          "id": "u1",
+          "name": "Ana",
+          "is_bot": false
+        }
+      },
+      {
+        "updateId": 7,
+        "text": "hola",
+        "chat": {
+          "id": "inbox:thread:th-Zk9_x",
+          "type": "thread",
+          "surface": "inbox"
+        },
+        "from": {
+          "id": "u1",
+          "name": "Ana",
+          "is_bot": false
+        }
+      },
+      {
+        "updateId": 8,
+        "text": "hola",
+        "chat": {
+          "id": "inbox:conv:cv-Qw3:a",
+          "type": "conversation",
+          "surface": "inbox"
+        },
+        "from": {
+          "id": "u1",
+          "name": "Ana",
+          "is_bot": false
+        }
+      },
+      {
+        "updateId": 9,
+        "text": "hola",
+        "chat": {
+          "id": "maildesk:ticket:tk-5",
+          "type": "ticket",
+          "surface": "maildesk"
+        },
+        "from": {
+          "id": "u1",
+          "name": "Ana",
+          "is_bot": false
+        }
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

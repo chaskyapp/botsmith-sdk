@@ -21,15 +21,27 @@ export interface BotUser {
    * not the same as `""`: both arrive exactly as sent.
    */
   username?: string;
+  /**
+   * The sender's address, sent only to an organization bot and only for a
+   * Maildesk ticket. Absent when not said.
+   */
+  email?: string;
 }
 
 export interface Chat {
   id: ChatID;
   /**
-   * `private` or `group` today. Typed as a string on purpose: a value this
-   * version does not know is passed through, never rejected (G10).
+   * `private` or `group` for a personal bot; an organization bot also sees
+   * `thread`, `conversation` and `ticket`. Typed as a string on purpose: a
+   * value this version does not know is passed through, never rejected (G10).
    */
   type: string;
+  /**
+   * Where the chat lives (`atria`, `inbox` or `maildesk`), sent only to an
+   * organization bot. A string on purpose, like `type` (G10). Absent when not
+   * said.
+   */
+  surface?: string;
   /** The group's name. Only groups have one. */
   title?: string;
 }
@@ -99,6 +111,17 @@ export interface BotMessage {
    * message, its history, and the message of a callback query (G18).
    */
   replyMarkup?: InlineKeyboardMarkup;
+  /** The inbox the message belongs to, sent only to an organization bot. Opaque (G9). */
+  inboxId?: string;
+  /** True for an internal note of an organization's inbox or ticket. Absent otherwise. */
+  isNote?: boolean;
+  /**
+   * True when a Maildesk message has attachments the server does not list. Such
+   * a message can arrive with an empty `text` and no `attachments`: it reaches
+   * the text handler, not the attachment handler, because there is no file to
+   * give that one. Absent otherwise.
+   */
+  hasAttachments?: boolean;
 }
 
 /**
@@ -257,12 +280,14 @@ export interface WireUser {
   name: string;
   is_bot?: boolean;
   username?: string;
+  email?: string;
 }
 
 export interface WireChat {
   id: ChatID;
   type: string;
   title?: string;
+  surface?: string;
 }
 
 export interface WireAttachment {
@@ -290,6 +315,9 @@ export interface WireBotMessage {
   mentioned?: boolean;
   reply_to_message?: { message_id: MessageID; from?: WireUser; text?: string };
   reply_markup?: WireInlineKeyboardMarkup;
+  inbox_id?: string;
+  is_note?: boolean;
+  has_attachments?: boolean;
 }
 
 export interface WireInlineKeyboardButton {

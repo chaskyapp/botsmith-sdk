@@ -15,6 +15,16 @@ import (
 // {token}.
 const TestToken = "bot:b1:" + "0000000000000000000000000000000000000000000000000000000000000000"
 
+// token is the credential the case runs with: the one it names in bot.token,
+// else the personal TestToken. An organization bot's token is the same
+// kind of fixed, fake value (see SCHEMA.md).
+func (c Case) token() string {
+	if c.Bot.Token != "" {
+		return c.Bot.Token
+	}
+	return TestToken
+}
+
 const defaultTimeout = 5 * time.Second
 
 // After the exchanges run out, how long to watch for a request that should not
@@ -39,7 +49,7 @@ func RunCase(c Case, factory Factory) []Failure {
 
 	bot := factory(BotOptions{
 		BaseURL:        fake.BaseURL(),
-		Token:          TestToken,
+		Token:          c.token(),
 		Limit:          c.Bot.Options.Limit,
 		TimeoutSeconds: c.Bot.Options.TimeoutSeconds,
 		Handler:        c.Bot.Handler,
@@ -77,9 +87,29 @@ func RunCase(c Case, factory Factory) []Failure {
 	failures = append(failures, checkAssertions(c, bot, secondStartRejected, stopDuration)...)
 	failures = append(failures, checkAttachmentsSeen(c, bot, fake.BaseURL())...)
 	failures = append(failures, checkHistorySeen(c, bot)...)
+	failures = append(failures, checkMessagesSeen(c, bot)...)
 	failures = append(failures, checkCallbacksSeen(c, bot)...)
 	failures = append(failures, checkCommandsSeen(c, bot)...)
 	return failures
+}
+
+// checkMessagesSeen compares exactly and in order: a dropped, renamed or
+// invented field of a message is the defect this assertion exists to catch.
+func checkMessagesSeen(c Case, bot BotUnderTest) []Failure {
+	if c.Assert.MessagesSeen == nil {
+		return nil
+	}
+	actual := []any{}
+	if recorder, ok := bot.(MessageRecorder); ok {
+		actual = recorder.MessagesSeen()
+	}
+	want := canonicalJSON(c.Assert.MessagesSeen)
+	encoded, _ := json.Marshal(actual)
+	got := canonicalJSON(encoded)
+	if want == got {
+		return nil
+	}
+	return []Failure{{Where: "assert.messagesSeen", Detail: fmt.Sprintf("expected %s, got %s", want, got)}}
 }
 
 // checkCallbacksSeen compares exactly and in order: a dropped or renamed field
@@ -231,7 +261,7 @@ func checkRequests(c Case, fake *FakeServer) []Failure {
 		// separately so a query can be partially matched like a body.
 		actualPath, actualQuery, _ := strings.Cut(actual.Path, "?")
 		if expected.Path != "" {
-			want := strings.ReplaceAll(expected.Path, "{token}", TestToken)
+			want := strings.ReplaceAll(expected.Path, "{token}", c.token())
 			if want != actualPath {
 				note(i+1, fmt.Sprintf("expected path %s, got %s", redact(want), redact(actualPath)))
 			}
@@ -372,7 +402,7 @@ func checkAssertions(c Case, bot BotUnderTest, secondStartRejected bool, stopDur
 			})
 		}
 		if want.NotContains != "" {
-			needle := strings.ReplaceAll(want.NotContains, "{token}", TestToken)
+			needle := strings.ReplaceAll(want.NotContains, "{token}", c.token())
 			if strings.Contains(got.Message, needle) {
 				failures = append(failures, Failure{
 					Where: "assert.errorsReported",
@@ -414,11 +444,11 @@ func checkAssertions(c Case, bot BotUnderTest, secondStartRejected bool, stopDur
 	return failures
 }
 
-var botPathPattern = regexp.MustCompile(`/bot[^/\s]+`)
+var botPathPattern = regexp.MustCompile(`/(?:bot|bsmt1_)[^/\s]+`)
 
 // The runner prints paths, and paths carry the token.
 func redact(text string) string {
-	return botPathPattern.ReplaceAllString(strings.ReplaceAll(text, TestToken, "<TOKEN>"), "/bot<TOKEN>")
+	return botPathPattern.ReplaceAllString(strings.ReplaceAll(text, TestToken, "<TOKEN>"), "/<TOKEN>")
 }
 
 func orDefault(value, fallback string) string {

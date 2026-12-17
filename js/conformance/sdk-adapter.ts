@@ -25,6 +25,7 @@ class SdkBotUnderTest implements BotUnderTest {
   readonly warnings: string[] = [];
   readonly attachmentsSeen: Json[] = [];
   readonly historySeen: { updateId: number; messageIds: string[] }[] = [];
+  readonly messagesSeen: Json[] = [];
   readonly callbacksSeen: Json[] = [];
   readonly commandsSeen: Json[] = [];
   private readonly scratch: string | undefined;
@@ -63,6 +64,7 @@ class SdkBotUnderTest implements BotUnderTest {
     this.bot.on("text", async (ctx) => {
       const id = ctx.update.updateId;
       if (spec.throwOnUpdateIds?.includes(id)) throw new Error(`handler failed on update ${id}`);
+      if (spec.recordMessages) this.messagesSeen.push(recordMessage(id, ctx.message));
       if (spec.readHistory) {
         const messageIds: string[] = [];
         for await (const page of ctx.history({ limit: spec.readHistory.limit })) {
@@ -82,7 +84,10 @@ class SdkBotUnderTest implements BotUnderTest {
       if (spec.kind === "noop") return;
       if (spec.replyDocument && documentPath) {
         const { fileName, caption } = spec.replyDocument;
-        await ctx.replyWithDocument(fileFromPath(documentPath, fileName), caption ? { caption } : {});
+        await ctx.replyWithDocument(fileFromPath(documentPath, fileName), {
+          ...(caption ? { caption } : {}),
+          ...(spec.originUpdateId ? { originUpdateId: spec.originUpdateId } : {}),
+        });
         return;
       }
       const mentions = spec.mentionBack
@@ -94,6 +99,7 @@ class SdkBotUnderTest implements BotUnderTest {
       await ctx.reply(spec.replyText ?? ctx.message.text, {
         ...(mentions ? { mentions } : {}),
         ...(replyMarkup ? { replyMarkup } : {}),
+        ...(spec.originUpdateId ? { originUpdateId: spec.originUpdateId } : {}),
       });
     });
 
@@ -182,6 +188,26 @@ class SdkBotUnderTest implements BotUnderTest {
     await this.bot.stop();
     if (this.scratch) rmSync(this.scratch, { recursive: true, force: true });
   }
+}
+
+/**
+ * What the text handler received, back in wire names, so the case compares one
+ * shape across languages (SCHEMA.md, `messagesSeen`). An optional field is in
+ * the record only when the SDK exposes it.
+ */
+function recordMessage(updateId: number, m: BotMessage): Json {
+  const chat: Record<string, Json> = { id: m.chat.id, type: m.chat.type };
+  if (m.chat.title !== undefined) chat["title"] = m.chat.title;
+  if (m.chat.surface !== undefined) chat["surface"] = m.chat.surface;
+  const from: Record<string, Json> = { id: m.from.id, name: m.from.name };
+  if (m.from.isBot !== undefined) from["is_bot"] = m.from.isBot;
+  if (m.from.username !== undefined) from["username"] = m.from.username;
+  if (m.from.email !== undefined) from["email"] = m.from.email;
+  const record: Record<string, Json> = { updateId, text: m.text, chat, from };
+  if (m.inboxId !== undefined) record["inbox_id"] = m.inboxId;
+  if (m.isNote) record["is_note"] = true;
+  if (m.hasAttachments) record["has_attachments"] = true;
+  return record;
 }
 
 function wireAttachment(a: Attachment): Record<string, Json> {

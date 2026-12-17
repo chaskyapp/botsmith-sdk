@@ -61,6 +61,20 @@ Go ships second.
 | `g20-bot-to-bot-paused-is-not-retried-and-does-not-stop-the-bot` | Only a person lifts the brake; retrying spends quota, stopping kills the bot |
 | `g20-bot-to-bot-unavailable-retries-with-the-same-key` | The brake fails closed with a 503; a fresh key on the resend could post twice |
 | `g19-429-on-set-my-commands-waits-retry-after` | Menu changes have their own quota; resending before `retry_after` earns another 429 |
+| `g5-smith-token-is-its-own-path-segment-and-never-leaks` | An organization bot's `bsmt1_` token with a `bot` prefix is a malformed personal token: no update ever arrives; and a redaction that only knows `bot` leaks it |
+| `g9-smith-chat-ids-are-re-emitted-verbatim-with-their-surface` | `<surface>:<type>:<id>` split, stripped or re-quoted addresses a chat that does not exist (`400 CHAT_ID_INVALID`) |
+| `g10-smith-message-fields-reach-the-handler-and-absent-stays-absent` | A dropped `is_note` answers an internal note to the customer; a filled-in field makes a personal bot look like an organization's |
+| `g17-smith-reaction-travels-as-the-emoji-itself` | An organization bot's server rejects a `0x` key; the personal conversion would never let it react |
+| `g17-smith-reaction-key-is-converted-back-to-the-emoji` | A key kept from a personal bot must travel as the emoji it names, skin tone included |
+| `g17-smith-malformed-reaction-is-rejected-without-a-request` | Converting back must not trust a key that is not canonical |
+| `g9-origin-update-id-is-sent-on-a-reply-when-given` | The id of the update answered is a number, exactly as given |
+| `g9-origin-update-id-is-never-invented` | Left out, the field is not on the wire: not a null, not a 0, not the event's id |
+| `g9-origin-update-id-is-a-text-field-of-a-document` | The multipart path is built apart from the JSON methods and can forget it |
+| `g20-smith-loop-paused-is-not-retried-and-does-not-stop-the-bot` | Only a member releases the pause; retrying spends quota, stopping kills the bot |
+
+The cases that run an organization bot name its token in `bot.token`
+([`SCHEMA.md`](SCHEMA.md)); their paths read `/{token}/…` with no `bot` prefix.
+The two `g9-origin-update-id-*` cases are a pair too: given and never invented.
 
 The three `g7-*` cases, the two `g4-*` cases, the two `g11-*` cases and the
 two `g17-*` cases are **pairs on purpose**, and so are the first two `g18-*`

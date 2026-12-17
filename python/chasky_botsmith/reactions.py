@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from .errors import UsageError
+from .redact import SMITH_TOKEN_PREFIX
 
 #: The server's ceiling on code points in one reaction key.
 MAX_REACTION_CODE_POINTS = 16
@@ -58,6 +59,21 @@ def reaction_key(reaction: str) -> str:
         if point < 0x20 or point in _BIDI_CONTROLS:
             _invalid(reaction, "control characters are not part of any emoji")
     return " ".join(f"0x{point:X}" for point in points)
+
+
+def reaction_for(token: str, reaction: str) -> str:
+    """What a reaction travels as for this token (G17).
+
+    A personal bot sends the code-point key. An organization bot's server
+    validates a real emoji and rejects a ``0x`` key, so it sends the emoji: what
+    the author wrote, or the one a canonical key names. Both go through
+    ``reaction_key`` first, so what is refused for one kind is refused for the
+    other.
+    """
+    key = reaction_key(reaction)
+    if not token.startswith(SMITH_TOKEN_PREFIX) or key == "":
+        return key
+    return "".join(chr(int(piece[2:], 16)) for piece in key.split(" "))
 
 
 def _invalid(reaction: str, why: str) -> None:
