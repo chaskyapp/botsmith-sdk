@@ -462,6 +462,13 @@ function checkAssertions(testCase: ConformanceCase, bot: BotUnderTest, lifecycle
     if (expected !== actual) failures.push(failure("assert.callbacksSeen", `expected ${expected}, got ${actual}`));
   }
 
+  if (want.callsSeen !== undefined) {
+    // Exact: a dropped or renamed field of a result is the defect.
+    const expected = canonical(want.callsSeen);
+    const actual = canonical(bot.callsSeen ?? []);
+    if (expected !== actual) failures.push(failure("assert.callsSeen", `expected ${expected}, got ${actual}`));
+  }
+
   if (want.commandsSeen !== undefined) {
     // Exact: a reordered, dropped or renamed command is the defect (G19).
     const expected = canonical(want.commandsSeen);

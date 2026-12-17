@@ -17,6 +17,7 @@ from chasky_botsmith import (
     BotCommandScope,
     BotMessage,
     CallbackEvent,
+    Chat,
     Event,
     InlineKeyboardMarkup,
     InputFile,
@@ -41,6 +42,7 @@ class SDKBot:
         self.messages_seen: list[dict[str, Any]] = []
         self.callbacks_seen: list[dict[str, Any]] = []
         self.commands_seen: list[list[dict[str, str]]] = []
+        self.calls_seen: list[dict[str, Any]] = []
         self._task: asyncio.Task[None] | None = None
 
         spec = options.handler
@@ -94,6 +96,12 @@ class SDKBot:
                     await self._call_my_commands(call)
                 except Exception as error:  # noqa: BLE001 - reported, by contract
                     self._record(error)
+            for bot_call in spec.get("calls") or []:
+                # As with myCommands: a refused call is reported and the next runs.
+                try:
+                    await self._call_bot(event, bot_call)
+                except Exception as error:  # noqa: BLE001 - reported, by contract
+                    self._record(error)
             if spec.get("kind") == "noop":
                 return
             if document is not None:
@@ -118,6 +126,8 @@ class SDKBot:
                 mentions=mentions,
                 reply_markup=reply_markup,
                 origin_update_id=spec.get("originUpdateId"),
+                inbox_id=spec.get("replyInboxId"),
+                lang=spec.get("replyLang"),
             )
 
         if spec.get("recordCallbacks") or spec.get("answerCallback") or spec.get("editCallback") is not None:
@@ -179,6 +189,28 @@ class SDKBot:
             self._bot.command(name)(_replying(reply_text))
 
         self._bot.on_error(self._record)
+
+    async def _call_bot(self, event: Event, call: dict[str, Any]) -> None:
+        """Make one organization-bot call and record its result in wire names (SCHEMA.md, ``callsSeen``)."""
+        method = call["method"]
+        result: dict[str, Any]
+        if method == "findChats":
+            chats = await self._bot.find_chats(email=call.get("email"), phone=call.get("phone"))
+            result = {"chats": [_wire_chat(c) for c in chats]}
+        else:
+            options: dict[str, Any] = {
+                "inbox_id": call.get("inbox_id"),
+                "suggested_reply": bool(call.get("suggested_reply")),
+                "origin_update_id": call.get("origin_update_id"),
+            }
+            if method == "note":
+                note = await event.note(call.get("text") or "", **options)
+            else:
+                note = await self._bot.client.send_note(
+                    chat_id=call.get("chat_id") or event.chat_id, text=call.get("text") or "", **options
+                )
+            result = {"note_id": note.note_id, "chat": _wire_chat(note.chat)}
+        self.calls_seen.append({"updateId": event.update.update_id, "method": method, "result": result})
 
     async def _call_my_commands(self, call: dict[str, Any]) -> None:
         """Through the bot's methods, which retry the transient, as an author would (G19)."""
@@ -262,6 +294,15 @@ def _record_message(update_id: int, m: BotMessage) -> dict[str, Any]:
     if m.has_attachments:
         record["has_attachments"] = True
     return record
+
+
+def _wire_chat(c: Chat) -> dict[str, Any]:
+    wire: dict[str, Any] = {"id": c.id, "type": c.type}
+    if c.title is not None:
+        wire["title"] = c.title
+    if c.surface is not None:
+        wire["surface"] = c.surface
+    return wire
 
 
 def _wire_callback_message(message: BotMessage) -> dict[str, Any]:

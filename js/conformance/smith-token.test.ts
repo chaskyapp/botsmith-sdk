@@ -95,7 +95,28 @@ for (const [code, description] of [
   [403, ErrorDescription.SmithsNotAvailable],
   [403, ErrorDescription.SmithsExternalDisabled],
   [400, ErrorDescription.SmithArchived],
+  [400, ErrorDescription.InboxIdRequired],
+  [409, ErrorDescription.MaildeskReplyIdempotencyConflict],
 ] as const) {
   assert.equal(classify(new ChaskyApiError(code, description, "sendMessage"), "call"), "business", description);
 }
+// The search limit is a 429: transient like any, waited out by its retry_after.
+assert.equal(classify(new ChaskyApiError(429, ErrorDescription.SmithFindChatsRateLimited, "findChats", 1000), "call"), "transient");
+assert.equal(ErrorDescription.InboxIdRequired, "INBOX_ID_REQUIRED");
+assert.equal(ErrorDescription.SmithFindChatsRateLimited, "SMITH_FIND_CHATS_RATE_LIMITED");
+assert.equal(ErrorDescription.MaildeskReplyIdempotencyConflict, "MAILDESK_REPLY_IDEMPOTENCY_CONFLICT");
 console.log("smith-token origin and errors: ok");
+
+// What a note and a search refuse before they cost a request, and what an
+// optional field does when it is not given.
+const before = bodies.length;
+await assert.rejects(recorder.sendNote({ chatId: "inbox:thread:t", text: "" }), /non-empty text/);
+await assert.rejects(recorder.sendNote({ chatId: "inbox:thread:t", text: "x", originUpdateId: -1 }), /originUpdateId/);
+await assert.rejects(recorder.findChats({}), /exactly one/);
+await assert.rejects(recorder.findChats({ email: "a@b.c", phone: "1" }), /exactly one/);
+assert.equal(bodies.length, before, "a refused note or search spends no request");
+await recorder.sendMessage({ chatId: "inbox:conv:c1", text: "hi", inboxId: "ib-1", lang: "en" });
+await recorder.sendMessage({ chatId: "inbox:conv:c1", text: "hi", inboxId: "", lang: "" });
+assert.ok(bodies[before]!.includes('"inbox_id":"ib-1"') && bodies[before]!.includes('"lang":"en"'));
+assert.ok(!bodies[before + 1]!.includes("inbox_id") && !bodies[before + 1]!.includes("lang"));
+console.log("smith-token notes and search: ok");

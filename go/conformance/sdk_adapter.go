@@ -29,6 +29,7 @@ type sdkBot struct {
 	messages      []any
 	callbacks     []any
 	commands      []any
+	calls         []any
 	scratch       string
 }
 
@@ -120,6 +121,12 @@ func NewSDKBot(opts BotOptions) BotUnderTest {
 				s.recordError(err)
 			}
 		}
+		for _, call := range spec.Calls {
+			// As with myCommands: a refused call is reported, the next runs.
+			if err := s.callBot(ctx, bot, e, call); err != nil {
+				s.recordError(err)
+			}
+		}
 		if spec.Kind == "noop" {
 			return nil
 		}
@@ -131,7 +138,7 @@ func NewSDKBot(opts BotOptions) BotUnderTest {
 		if text == "" {
 			text = e.Message.Text
 		}
-		opts := chaskybot.ReplyOptions{OriginUpdateID: spec.OriginUpdateID}
+		opts := chaskybot.ReplyOptions{OriginUpdateID: spec.OriginUpdateID, InboxID: spec.ReplyInboxID, Lang: spec.ReplyLang}
 		if spec.MentionBack {
 			// Nil when the message mentioned no one: the field must not be sent.
 			for _, m := range e.Message.Mentions {
@@ -404,6 +411,65 @@ func (s *sdkBot) callMyCommands(ctx context.Context, bot *chaskybot.Bot, call My
 	default:
 		return bot.DeleteMyCommands(ctx, chaskybot.MyCommandsParams{Scope: scope, LanguageCode: call.LanguageCode})
 	}
+}
+
+func (s *sdkBot) CallsSeen() []any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]any{}, s.calls...)
+}
+
+// callBot makes one organization-bot call and records its result in wire names
+// (SCHEMA.md, callsSeen).
+func (s *sdkBot) callBot(ctx context.Context, bot *chaskybot.Bot, e *chaskybot.Event, call BotCall) error {
+	wireChat := func(c chaskybot.Chat) map[string]any {
+		w := map[string]any{"id": c.ID, "type": c.Type}
+		if c.Title != "" {
+			w["title"] = c.Title
+		}
+		if c.Surface != "" {
+			w["surface"] = c.Surface
+		}
+		return w
+	}
+	var result any
+	switch call.Method {
+	case "findChats":
+		chats, err := bot.FindChats(ctx, chaskybot.FindChatsParams{Email: call.Email, Phone: call.Phone})
+		if err != nil {
+			return err
+		}
+		list := []any{}
+		for _, c := range chats {
+			list = append(list, wireChat(c))
+		}
+		result = map[string]any{"chats": list}
+	default:
+		var note *chaskybot.Note
+		var err error
+		if call.Method == "note" {
+			note, err = e.Note(ctx, call.Text, chaskybot.NoteOptions{
+				InboxID: call.InboxID, SuggestedReply: call.SuggestedReply, OriginUpdateID: call.OriginUpdateID,
+			})
+		} else {
+			chatID := call.ChatID
+			if chatID == "" {
+				chatID = e.ChatID
+			}
+			note, err = bot.Client().SendNote(ctx, chaskybot.SendNoteParams{
+				ChatID: chatID, Text: call.Text, InboxID: call.InboxID,
+				SuggestedReply: call.SuggestedReply, OriginUpdateID: call.OriginUpdateID,
+			})
+		}
+		if err != nil {
+			return err
+		}
+		result = map[string]any{"note_id": note.NoteID, "chat": wireChat(note.Chat)}
+	}
+	s.mu.Lock()
+	s.calls = append(s.calls, map[string]any{"updateId": e.Update.ID, "method": call.Method, "result": result})
+	s.mu.Unlock()
+	return nil
 }
 
 func (s *sdkBot) CallbacksSeen() []any {

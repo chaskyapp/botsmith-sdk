@@ -22,16 +22,20 @@ from .types import (
     BotCommandScope,
     BotIdentity,
     BotMessage,
+    Chat,
     ChatAction,
     ChatHistoryPage,
     ChatID,
     InlineKeyboardMarkup,
     MessageID,
+    Note,
     Update,
     UserID,
     WebhookInfo,
+    chat_from_wire,
     keyboard_to_wire,
     message_from_wire,
+    note_from_wire,
     update_from_wire,
     webhook_info_from_wire,
 )
@@ -139,6 +143,8 @@ class Client:
         mentions: Mapping[str, UserID] | None = None,
         reply_markup: InlineKeyboardMarkup | None = None,
         origin_update_id: int | None = None,
+        inbox_id: str | None = None,
+        lang: str | None = None,
     ) -> BotMessage:
         """``mentions`` maps a name as it appears in ``text`` to a user id.
 
@@ -146,6 +152,13 @@ class Client:
         organization bot uses it, and only when set: the SDK never fills it in
         from the event. A positive integer; ``0`` leaves it out, anything else
         is refused before any request.
+
+        ``inbox_id`` is the inbox of an ``inbox:conv:`` chat, which the server
+        requires there (400 INBOX_ID_REQUIRED) and ignores elsewhere. ``lang``
+        is the language of the footer the server appends to a reply an
+        organization bot sends to an external customer (inbox or Maildesk):
+        ``"es"`` or ``"en"``; anything else, or nothing, is Spanish. Both are
+        sent only when set, and ``lang`` is never checked here.
 
         ``reply_markup`` is the buttons under the message, built with
         ``inline_keyboard``; refused before any request when the server would
@@ -159,6 +172,10 @@ class Client:
             body["reply_to_message_id"] = reply_to_message_id
         if origin is not None:
             body["origin_update_id"] = origin
+        if inbox_id:
+            body["inbox_id"] = inbox_id
+        if lang:
+            body["lang"] = lang
         # Only when there is something to send: the server rejects a null (G12).
         if mentions:
             body["mentions"] = dict(mentions)
@@ -167,6 +184,57 @@ class Client:
             body["reply_markup"] = keyboard_to_wire(reply_markup)
         headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None
         return message_from_wire(await self._call("sendMessage", body, headers))
+
+    async def send_note(
+        self,
+        *,
+        chat_id: ChatID,
+        text: str,
+        inbox_id: str | None = None,
+        origin_update_id: int | None = None,
+        suggested_reply: bool = False,
+    ) -> Note:
+        """Leave an internal note in an inbox or Maildesk chat.
+
+        Only an organization bot can: a personal token is answered 400
+        BAD_REQUEST, and an Atria chat is 400 METHOD_NOT_SUPPORTED_ON_SURFACE.
+        ``text`` is up to 4000 characters, checked by the server. ``inbox_id``
+        is required by the server on an ``inbox:conv:`` chat and ignored on
+        ``inbox:thread:`` and Maildesk. ``suggested_reply`` marks the note as a
+        draft reply a member can send to the customer; it needs external bots
+        allowed and the ``writeExternal`` capability, and is sent only when true.
+
+        The server has no Idempotency-Key for notes, so a second request is a
+        second note. Nothing in this SDK resends one: a transient failure is
+        raised as it is, and whether the note arrived is for the author to check
+        (``Event.note`` behaves the same).
+        """
+        if not text:
+            raise UsageError("send_note requires a non-empty text")
+        origin = _origin_update_id("send_note", origin_update_id)
+        body: dict[str, Any] = {"chat_id": chat_id, "text": text}
+        if inbox_id:
+            body["inbox_id"] = inbox_id
+        if origin is not None:
+            body["origin_update_id"] = origin
+        if suggested_reply:
+            body["suggested_reply"] = True
+        return note_from_wire(await self._call("sendNote", body))
+
+    async def find_chats(self, *, email: str | None = None, phone: str | None = None) -> list[Chat]:
+        """List the chats of the organization that belong to a customer, at
+        most 20, as the id, the type and the surface and never a name, an email
+        or a phone. Only an organization bot can.
+
+        Exactly one of ``email`` and ``phone``: both or neither is refused
+        before any request. The server normalizes the values, so nothing else is
+        checked here. It is a read, so ``Bot.find_chats`` retrying it is safe;
+        this raw call does not retry.
+        """
+        if bool(email) == bool(phone):
+            raise UsageError("find_chats requires exactly one of email and phone")
+        raw = await self._call("findChats", {"email": email} if email else {"phone": phone})
+        return [chat_from_wire(chat) for chat in (raw or {}).get("chats") or []]
 
     async def send_document(
         self,

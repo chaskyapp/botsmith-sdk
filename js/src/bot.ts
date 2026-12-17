@@ -1,8 +1,14 @@
-import { ChaskyBotClient, type ChaskyBotClientOptions, type MyCommandsParams, type SetMyCommandsParams } from "./client.js";
+import {
+  ChaskyBotClient,
+  type ChaskyBotClientOptions,
+  type FindChatsParams,
+  type MyCommandsParams,
+  type SetMyCommandsParams,
+} from "./client.js";
 import { ChaskyUsageError, classify, retryDelayMs } from "./errors.js";
 import type { InputFile } from "./files.js";
 import { polling, sleep, type Transport } from "./polling.js";
-import type { BotCommand, BotMessage, CallbackQuery, ChatHistoryPage, ChatID, InlineKeyboardMarkup, MessageID, Update, UserID } from "./types.js";
+import type { BotCommand, BotMessage, CallbackQuery, Chat, ChatHistoryPage, ChatID, InlineKeyboardMarkup, MessageID, Note, Update, UserID } from "./types.js";
 
 export interface Context {
   readonly update: Update;
@@ -17,6 +23,13 @@ export interface Context {
    * resent (G15).
    */
   replyWithDocument(document: InputFile, options?: DocumentReplyOptions): Promise<BotMessage>;
+  /**
+   * sendNote to this update's chat (inbox or Maildesk). It is sent once: the
+   * server has no Idempotency-Key for notes, so a resend after a failure that
+   * may have reached it would leave the note twice. A transient failure is
+   * thrown, and the author decides.
+   */
+  note(text: string, options?: NoteOptions): Promise<Note>;
   /** Explicit on purpose — the runtime never sends a chat action by itself. */
   typing(): Promise<void>;
   /**
@@ -40,6 +53,35 @@ export interface ReplyOptions {
    * from the event: leave it out and it is not sent.
    */
   originUpdateId?: number;
+  /**
+   * The inbox of an `inbox:conv:` chat. Left out, the reply uses the incoming
+   * message's own (see `inboxFor`).
+   */
+  inboxId?: string;
+  /** `"es"` or `"en"`: the language of the footer the server appends to a reply to an external customer. Sent only when set. */
+  lang?: string;
+}
+
+export interface NoteOptions {
+  /** As in `ReplyOptions`. */
+  inboxId?: string;
+  /** Marks the note as a draft reply a member can send to the customer. */
+  suggestedReply?: boolean;
+  /** As in `ReplyOptions`. */
+  originUpdateId?: number;
+}
+
+/**
+ * The inbox id a shortcut sends: the caller's, else, in an `inbox:conv:` chat,
+ * the one of the message being answered, which is the inbox the server
+ * requires there. It is read from the message's own fields (surface, type and
+ * inbox id) and never from the chat id, which stays opaque (G9). Anywhere else
+ * nothing is added: the server ignores it.
+ */
+function inboxFor(message: BotMessage, explicit: string | undefined): string | undefined {
+  if (explicit) return explicit;
+  const { surface, type } = message.chat;
+  return surface === "inbox" && type === "conversation" ? message.inboxId : undefined;
 }
 
 /** What a callback handler receives: a tap on one of the bot's buttons (G18). */
@@ -119,6 +161,12 @@ export interface Bot {
   getMyCommands(options?: MyCommandsParams): Promise<BotCommand[]>;
   /** Clears the menu. Retried like `setMyCommands`. */
   deleteMyCommands(options?: MyCommandsParams): Promise<void>;
+  /**
+   * Looks a customer up by `email` or `phone` with `client.findChats`,
+   * retrying the transient. It only reads, so a resend is safe; a 429
+   * SMITH_FIND_CHATS_RATE_LIMITED waits its `retryAfter`.
+   */
+  findChats(params: FindChatsParams): Promise<Chat[]>;
   onFatal(listener: (error: unknown) => void): Bot;
   start(): Promise<void>;
   stop(): Promise<void>;
@@ -193,8 +241,9 @@ export function createBot(options: CreateBotOptions): Bot {
       message,
       chatId: message.chat.id,
       client,
-      reply: (text, replyOptions) =>
-        sendWithRetry(
+      reply: (text, replyOptions) => {
+        const inbox = inboxFor(message, replyOptions?.inboxId);
+        return sendWithRetry(
           // G9: the chat id goes back exactly as it arrived. Never parsed,
           // never coerced — a coerced id addresses the wrong chat silently.
           (send) =>
@@ -206,11 +255,27 @@ export function createBot(options: CreateBotOptions): Bot {
                 ...(replyOptions?.mentions ? { mentions: replyOptions.mentions } : {}),
                 ...(replyOptions?.replyMarkup ? { replyMarkup: replyOptions.replyMarkup } : {}),
                 ...(replyOptions?.originUpdateId ? { originUpdateId: replyOptions.originUpdateId } : {}),
+                ...(inbox ? { inboxId: inbox } : {}),
+                ...(replyOptions?.lang ? { lang: replyOptions.lang } : {}),
               },
               send,
             ),
           { attempts: sendAttempts, signal: controller?.signal, onError: emitError },
-        ),
+        );
+      },
+      note: (text, noteOptions) => {
+        const inbox = inboxFor(message, noteOptions?.inboxId);
+        return client.sendNote(
+          {
+            chatId: message.chat.id,
+            text,
+            ...(inbox ? { inboxId: inbox } : {}),
+            ...(noteOptions?.suggestedReply ? { suggestedReply: true } : {}),
+            ...(noteOptions?.originUpdateId ? { originUpdateId: noteOptions.originUpdateId } : {}),
+          },
+          controller?.signal,
+        );
+      },
       replyWithDocument: (document, replyOptions) =>
         sendWithRetry(
           // Each attempt calls document.open() again: the retry is the whole
@@ -313,6 +378,13 @@ export function createBot(options: CreateBotOptions): Bot {
     onError(listener) {
       errorListeners.push(listener);
       return bot;
+    },
+    findChats(params) {
+      return withRetry((signal) => client.findChats(params, signal), {
+        attempts: sendAttempts,
+        signal: controller?.signal,
+        onError: emitError,
+      });
     },
     async setMyCommands(commandList, commandOptions) {
       await withRetry((signal) => client.setMyCommands({ ...commandOptions, commands: commandList }, signal), {

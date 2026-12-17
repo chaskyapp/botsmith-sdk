@@ -90,6 +90,7 @@ func RunCase(c Case, factory Factory) []Failure {
 	failures = append(failures, checkMessagesSeen(c, bot)...)
 	failures = append(failures, checkCallbacksSeen(c, bot)...)
 	failures = append(failures, checkCommandsSeen(c, bot)...)
+	failures = append(failures, checkCallsSeen(c, bot)...)
 	return failures
 }
 
@@ -148,6 +149,25 @@ func checkCommandsSeen(c Case, bot BotUnderTest) []Failure {
 		return nil
 	}
 	return []Failure{{Where: "assert.commandsSeen", Detail: fmt.Sprintf("expected %s, got %s", want, got)}}
+}
+
+// checkCallsSeen compares exactly and in order: a dropped or renamed field of
+// a result is the defect this assertion exists to catch.
+func checkCallsSeen(c Case, bot BotUnderTest) []Failure {
+	if c.Assert.CallsSeen == nil {
+		return nil
+	}
+	actual := []any{}
+	if recorder, ok := bot.(CallRecorder); ok {
+		actual = recorder.CallsSeen()
+	}
+	want := canonicalJSON(c.Assert.CallsSeen)
+	encoded, _ := json.Marshal(actual)
+	got := canonicalJSON(encoded)
+	if want == got {
+		return nil
+	}
+	return []Failure{{Where: "assert.callsSeen", Detail: fmt.Sprintf("expected %s, got %s", want, got)}}
 }
 
 // checkAttachmentsSeen compares exactly, not partially: a field the SDK dropped

@@ -1,0 +1,116 @@
+{
+  "id": "g9-send-message-sends-inbox-id-and-lang-when-given",
+  "contractVersion": "1.0",
+  "guarantee": "G9",
+  "title": "A reply carries the inbox id and the footer language the author gives, as they are",
+  "why": "lang picks the language of the footer the server appends to a reply a customer reads; anything but es or en is Spanish on the server. The SDK must send what the author wrote, unvalidated and unchanged, and an explicit inbox id must win over the message's own.",
+  "bot": {
+    "transport": "polling",
+    "token": "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "reply",
+      "replyText": "ok",
+      "replyInboxId": "ib-explicit",
+      "replyLang": "en"
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "inbox:conv:cv-1",
+                  "type": "conversation",
+                  "surface": "inbox"
+                },
+                "date": 1795800005,
+                "text": "hello",
+                "inbox_id": "ib-9"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/sendMessage",
+        "body": {
+          "chat_id": "inbox:conv:cv-1",
+          "text": "ok",
+          "inbox_id": "ib-explicit",
+          "lang": "en"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": "r5",
+            "from": {
+              "id": "bot:b1",
+              "name": "smith",
+              "is_bot": true
+            },
+            "chat": {
+              "id": "inbox:conv:cv-1",
+              "type": "conversation",
+              "surface": "inbox"
+            },
+            "date": 1795800105,
+            "text": "ok"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": []
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

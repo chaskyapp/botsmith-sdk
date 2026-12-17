@@ -283,6 +283,17 @@ export interface WireUser {
   email?: string;
 }
 
+/** What sendNote returns: the id of the note and the chat it is in. */
+export interface Note {
+  noteId: string;
+  chat: Chat;
+}
+
+export interface WireNote {
+  note_id: string;
+  chat: WireChat;
+}
+
 export interface WireChat {
   id: ChatID;
   type: string;

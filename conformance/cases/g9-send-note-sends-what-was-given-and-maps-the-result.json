@@ -1,0 +1,174 @@
+{
+  "id": "g9-send-note-sends-what-was-given-and-maps-the-result",
+  "contractVersion": "1.0",
+  "guarantee": "G9",
+  "title": "sendNote sends only the fields it was given and returns the note id with its chat",
+  "why": "sendNote is the only way a smith leaves an internal note, and the server is strict about its body: an optional field sent as null or as a default (suggested_reply false, inbox_id empty) is a request the author never made. The result must also reach the author whole: the note id, and the chat with its surface.",
+  "bot": {
+    "transport": "polling",
+    "token": "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "calls": [
+        {
+          "method": "sendNote",
+          "chat_id": "inbox:thread:th-2",
+          "text": "call him back"
+        },
+        {
+          "method": "sendNote",
+          "chat_id": "inbox:conv:cv-1",
+          "text": "draft",
+          "inbox_id": "ib-9",
+          "origin_update_id": 5,
+          "suggested_reply": true
+        }
+      ]
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana",
+                  "is_bot": false
+                },
+                "chat": {
+                  "id": "inbox:thread:th-2",
+                  "type": "thread",
+                  "surface": "inbox"
+                },
+                "date": 1795800005,
+                "text": "hello"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/sendNote",
+        "body": {
+          "chat_id": "inbox:thread:th-2",
+          "text": "call him back",
+          "inbox_id": "$absent",
+          "origin_update_id": "$absent",
+          "suggested_reply": "$absent"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "note_id": "n-1",
+            "chat": {
+              "id": "inbox:thread:th-2",
+              "type": "thread",
+              "surface": "inbox"
+            }
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/sendNote",
+        "body": {
+          "chat_id": "inbox:conv:cv-1",
+          "text": "draft",
+          "inbox_id": "ib-9",
+          "origin_update_id": 5,
+          "suggested_reply": true
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "note_id": "n-2",
+            "chat": {
+              "id": "inbox:conv:cv-1",
+              "type": "conversation",
+              "surface": "inbox"
+            }
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": [],
+    "callsSeen": [
+      {
+        "updateId": 5,
+        "method": "sendNote",
+        "result": {
+          "note_id": "n-1",
+          "chat": {
+            "id": "inbox:thread:th-2",
+            "type": "thread",
+            "surface": "inbox"
+          }
+        }
+      },
+      {
+        "updateId": 5,
+        "method": "sendNote",
+        "result": {
+          "note_id": "n-2",
+          "chat": {
+            "id": "inbox:conv:cv-1",
+            "type": "conversation",
+            "surface": "inbox"
+          }
+        }
+      }
+    ]
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

@@ -20,6 +20,7 @@ import type {
   Envelope,
   InlineKeyboardMarkup,
   MessageID,
+  Note,
   Update,
   UserID,
   WebhookInfo,
@@ -28,6 +29,7 @@ import type {
   WireChat,
   WireChatHistory,
   WireMemberState,
+  WireNote,
   WireUpdate,
   WireUser,
   WireWebhookInfo,
@@ -79,6 +81,41 @@ export interface SendMessageParams {
    * `0` leaves it out, anything else is refused before any request.
    */
   originUpdateId?: number | undefined;
+  /**
+   * The inbox of an `inbox:conv:` chat, which the server requires there (400
+   * INBOX_ID_REQUIRED) and ignores elsewhere. Sent only when set.
+   */
+  inboxId?: string | undefined;
+  /**
+   * The language of the footer the server appends to a reply an organization
+   * bot sends to an external customer (inbox or Maildesk): `"es"` or `"en"`;
+   * anything else, or nothing, is Spanish. Sent only when set and never checked
+   * here.
+   */
+  lang?: string | undefined;
+}
+
+/** An internal note, or a draft reply, in an organization's inbox or Maildesk chat. */
+export interface SendNoteParams {
+  chatId: ChatID;
+  /** Up to 4000 characters, checked by the server. */
+  text: string;
+  /** Required by the server on an `inbox:conv:` chat; ignored on `inbox:thread:` and Maildesk. */
+  inboxId?: string | undefined;
+  /** As in sendMessage. */
+  originUpdateId?: number | undefined;
+  /**
+   * Marks the note as a draft reply a member can send to the customer. It
+   * needs external bots allowed and the `writeExternal` capability. Sent only
+   * when true.
+   */
+  suggestedReply?: boolean | undefined;
+}
+
+/** Looks a customer up. Exactly one of `email` and `phone`. */
+export interface FindChatsParams {
+  email?: string | undefined;
+  phone?: string | undefined;
 }
 
 export interface SendDocumentParams {
@@ -219,6 +256,8 @@ export class ChaskyBotClient {
     const body: Record<string, unknown> = { chat_id: params.chatId, text: params.text };
     if (params.replyToMessageId !== undefined) body["reply_to_message_id"] = params.replyToMessageId;
     if (origin !== undefined) body["origin_update_id"] = origin;
+    if (params.inboxId) body["inbox_id"] = params.inboxId;
+    if (params.lang) body["lang"] = params.lang;
     // Only when there is something to send: the server rejects a null (M1, G12).
     if (params.mentions && Object.keys(params.mentions).length > 0) body["mentions"] = params.mentions;
     if (params.replyMarkup !== undefined) {
@@ -241,6 +280,44 @@ export class ChaskyBotClient {
    * Each call reads `document` once from its start, so a retry with the same
    * `idempotencyKey` sends the whole file again.
    */
+  /**
+   * Leaves an internal note in an inbox or Maildesk chat. Only an organization
+   * bot can: a personal token is answered 400 BAD_REQUEST, and an Atria chat is
+   * 400 METHOD_NOT_SUPPORTED_ON_SURFACE.
+   *
+   * The server has no Idempotency-Key for notes, so a second request is a
+   * second note. Nothing in this SDK resends one: a transient failure is thrown
+   * as it is, and whether the note arrived is for the author to check
+   * (`ctx.note` behaves the same).
+   */
+  async sendNote(params: SendNoteParams, signal?: AbortSignal): Promise<Note> {
+    if (!params.text) throw new ChaskyUsageError("sendNote requires a non-empty text");
+    const origin = originUpdateId("sendNote", params.originUpdateId);
+    const body: Record<string, unknown> = { chat_id: params.chatId, text: params.text };
+    if (params.inboxId) body["inbox_id"] = params.inboxId;
+    if (origin !== undefined) body["origin_update_id"] = origin;
+    if (params.suggestedReply) body["suggested_reply"] = true;
+    const raw = await this.call<WireNote>("sendNote", body, { signal });
+    return { noteId: raw.note_id, chat: toChat(raw.chat) };
+  }
+
+  /**
+   * Lists the chats of the organization that belong to a customer, at most 20,
+   * as the id, the type and the surface and never a name, an email or a phone.
+   * Only an organization bot can. It is a read, so the retrying `bot.findChats`
+   * is safe; this raw call does not retry. Both or neither of `email` and
+   * `phone` is refused before any request. The server normalizes the values, so
+   * nothing else is checked here.
+   */
+  async findChats(params: FindChatsParams, signal?: AbortSignal): Promise<Chat[]> {
+    if (Boolean(params.email) === Boolean(params.phone)) {
+      throw new ChaskyUsageError("findChats requires exactly one of email and phone");
+    }
+    const body = params.email ? { email: params.email } : { phone: params.phone };
+    const raw = await this.call<{ chats?: WireChat[] }>("findChats", body, { signal });
+    return (raw.chats ?? []).map(toChat);
+  }
+
   async sendDocument(
     params: SendDocumentParams,
     options: { idempotencyKey?: string | undefined; signal?: AbortSignal | undefined } = {},
