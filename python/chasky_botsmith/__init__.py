@@ -84,7 +84,7 @@ from .errors import (
     TransportError,
     UsageError,
 )
-from .files import MAX_DOCUMENT_BYTES, InputFile
+from .files import MAX_AUDIO_BYTES, MAX_DOCUMENT_BYTES, InputFile
 from .keyboard import (
     BUTTON_URL_INVALID,
     CALLBACK_DATA_TOO_LONG,
@@ -105,6 +105,8 @@ from .reactions import MAX_REACTION_CODE_POINTS, reaction_key
 from .webhook import WEBHOOK_SECRET_HEADER, parse_update, verify_webhook_secret
 from .types import (
     Attachment,
+    Audio,
+    AudioList,
     BotCommand,
     BotCommandScope,
     BotIdentity,
@@ -191,6 +193,8 @@ __all__ = [
     "TOO_MANY_REQUESTS",
     "APIError",
     "Attachment",
+    "Audio",
+    "AudioList",
     "Bot",
     "BotIdentity",
     "BotMessage",
@@ -206,6 +210,7 @@ __all__ = [
     "Event",
     "Handler",
     "InputFile",
+    "MAX_AUDIO_BYTES",
     "MAX_DOCUMENT_BYTES",
     "MAX_HISTORY_LIMIT",
     "MAX_LIMIT",

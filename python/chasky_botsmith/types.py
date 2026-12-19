@@ -455,3 +455,25 @@ def update_from_wire(raw: dict[str, Any]) -> Update:
         ),
         raw=raw,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class AudioList:
+    """A list in Chasky's audio library. It belongs to the person who asked the
+    bot for it, is born private and counts against their space."""
+
+    list_id: str
+    name: str
+    owner_id: UserID
+
+
+@dataclass(frozen=True, slots=True)
+class Audio:
+    """One audio of a list; ``duration`` is in seconds, ``file_size`` in bytes."""
+
+    track_id: str
+    list_id: str
+    title: str
+    duration: float
+    mime_type: str
+    file_size: int

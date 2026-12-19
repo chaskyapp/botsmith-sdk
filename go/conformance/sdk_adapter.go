@@ -56,25 +56,12 @@ func NewSDKBot(opts BotOptions) BotUnderTest {
 	}
 
 	spec := opts.Handler
-	var document chaskybot.InputFile
+	var document, audio chaskybot.InputFile
 	if d := spec.ReplyDocument; d != nil {
-		// Sparse: the size is what the case is about, and a 100 MB file of
-		// holes costs no disk and no time to create.
-		dir, err := os.MkdirTemp("", "botsmith-conformance-")
-		if err != nil {
-			panic(fmt.Sprintf("conformance: %s", err))
-		}
-		s.scratch = dir
-		path := filepath.Join(dir, d.FileName)
-		if err := os.WriteFile(path, nil, 0o600); err != nil {
-			panic(fmt.Sprintf("conformance: %s", err))
-		}
-		if err := os.Truncate(path, d.Bytes); err != nil {
-			panic(fmt.Sprintf("conformance: %s", err))
-		}
-		if document, err = chaskybot.FileFromPath(path); err != nil {
-			panic(fmt.Sprintf("conformance: %s", err))
-		}
+		document = s.sparseFile(d.FileName, d.Bytes)
+	}
+	if a := spec.AudioList; a != nil {
+		audio = s.sparseFile(a.FileName, a.Bytes)
 	}
 	// Counted in the catch-all hook, so an update kind the SDK has no type for
 	// is counted too (G10).
@@ -126,6 +113,18 @@ func NewSDKBot(opts BotOptions) BotUnderTest {
 			// As with myCommands: a refused call is reported, the next runs.
 			if err := s.callBot(ctx, bot, e, call); err != nil {
 				s.recordError(err)
+			}
+		}
+		if a := spec.AudioList; a != nil {
+			list, err := e.CreateAudioList(ctx, a.Name)
+			if err != nil {
+				return err
+			}
+			if _, err := e.AddAudioToList(ctx, chaskybot.AddAudioToListParams{
+				ListID: list.ListID, Title: a.Title, Audio: audio,
+				Duration: time.Duration(a.DurationSeconds) * time.Second,
+			}); err != nil {
+				return err
 			}
 		}
 		if spec.Kind == "noop" {
@@ -245,6 +244,31 @@ func NewSDKBot(opts BotOptions) BotUnderTest {
 
 	s.bot = bot
 	return s
+}
+
+// sparseFile is a file of that size in the run's scratch directory. Sparse:
+// the size is what a case is about, and a file of holes costs no disk and no
+// time to create.
+func (s *sdkBot) sparseFile(name string, size int64) chaskybot.InputFile {
+	if s.scratch == "" {
+		dir, err := os.MkdirTemp("", "botsmith-conformance-")
+		if err != nil {
+			panic(fmt.Sprintf("conformance: %s", err))
+		}
+		s.scratch = dir
+	}
+	path := filepath.Join(s.scratch, name)
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		panic(fmt.Sprintf("conformance: %s", err))
+	}
+	if err := os.Truncate(path, size); err != nil {
+		panic(fmt.Sprintf("conformance: %s", err))
+	}
+	file, err := chaskybot.FileFromPath(path)
+	if err != nil {
+		panic(fmt.Sprintf("conformance: %s", err))
+	}
+	return file
 }
 
 func (s *sdkBot) Start(ctx context.Context) {

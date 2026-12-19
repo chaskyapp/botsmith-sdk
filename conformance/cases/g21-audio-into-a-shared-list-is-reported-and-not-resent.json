@@ -1,0 +1,146 @@
+{
+  "contractVersion": "1.0",
+  "guarantee": "G21",
+  "bot": {
+    "transport": "polling",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "audioList": {
+        "name": "Podcast",
+        "title": "Episode 1",
+        "durationSeconds": 90,
+        "fileName": "episode.mp3",
+        "bytes": 2048
+      }
+    }
+  },
+  "run": {
+    "timeoutMs": 3000
+  },
+  "id": "g21-audio-into-a-shared-list-is-reported-and-not-resent",
+  "title": "403 AUDIO_LIST_SHARED is reported, the audio is not resent, and the bot lives on",
+  "why": "A person can share a list at any moment, and from then on the server takes no audio from a bot: other people would hear something its owner did not choose. Resending cannot succeed and uploads the whole file again each time; stopping the bot over one list would take it down for everyone.",
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana"
+                },
+                "chat": {
+                  "id": "bot:bot:b1:u1",
+                  "type": "private"
+                },
+                "date": 1795800085,
+                "text": "make me a podcast"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/createAudioList",
+        "body": {
+          "message_id": "m5",
+          "name": "Podcast",
+          "owner_id": "$absent",
+          "chat_id": "$absent"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "list_id": "l1",
+            "name": "Podcast",
+            "owner_id": "u1"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/addAudioToList",
+        "headers": {
+          "Idempotency-Key": "$any",
+          "Content-Length": "$any",
+          "Transfer-Encoding": "$absent"
+        },
+        "body": {
+          "list_id": "l1",
+          "title": "Episode 1",
+          "duration": "90",
+          "audio": {
+            "fileName": "episode.mp3",
+            "size": 2048
+          }
+        }
+      },
+      "respond": {
+        "status": 403,
+        "body": {
+          "ok": false,
+          "error_code": 403,
+          "description": "AUDIO_LIST_SHARED"
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "handlerRuns": [
+      {
+        "updateId": 5,
+        "times": 1
+      }
+    ],
+    "errorsReported": [
+      {
+        "code": 403,
+        "contains": "AUDIO_LIST_SHARED"
+      }
+    ],
+    "errorsReportedCount": 1
+  }
+}

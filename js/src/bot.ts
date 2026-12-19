@@ -1,5 +1,6 @@
 import {
   ChaskyBotClient,
+  type AddAudioToListParams,
   type ChaskyBotClientOptions,
   type FindChatsParams,
   type MyCommandsParams,
@@ -8,7 +9,7 @@ import {
 import { ChaskyUsageError, classify, retryDelayMs } from "./errors.js";
 import type { InputFile } from "./files.js";
 import { polling, sleep, type Transport } from "./polling.js";
-import type { BotCommand, BotMessage, CallbackQuery, Chat, ChatHistoryPage, ChatID, InlineKeyboardMarkup, MessageID, Note, Update, UserID } from "./types.js";
+import type { Audio, AudioList, BotCommand, BotMessage, CallbackQuery, Chat, ChatHistoryPage, ChatID, InlineKeyboardMarkup, MessageID, Note, Update, UserID } from "./types.js";
 
 export interface Context {
   readonly update: Update;
@@ -23,6 +24,14 @@ export interface Context {
    * resent (G15).
    */
   replyWithDocument(document: InputFile, options?: DocumentReplyOptions): Promise<BotMessage>;
+  /**
+   * createAudioList for whoever wrote this update's message, with this bot
+   * authorized to add to it. The same message answers the same list, so a
+   * transient failure is retried.
+   */
+  createAudioList(name: string): Promise<AudioList>;
+  /** `bot.addAudioToList` from inside a handler. */
+  addAudioToList(params: AddAudioToListParams): Promise<Audio>;
   /**
    * sendNote to this update's chat (inbox or Maildesk). It is sent once: the
    * server has no Idempotency-Key for notes, so a resend after a failure that
@@ -167,6 +176,11 @@ export interface Bot {
    * SMITH_FIND_CHATS_RATE_LIMITED waits its `retryAfter`.
    */
   findChats(params: FindChatsParams): Promise<Chat[]>;
+  /**
+   * `client.addAudioToList` with a managed Idempotency-Key: a transient
+   * failure resends the whole file under the same key.
+   */
+  addAudioToList(params: AddAudioToListParams): Promise<Audio>;
   onFatal(listener: (error: unknown) => void): Bot;
   start(): Promise<void>;
   stop(): Promise<void>;
@@ -295,6 +309,13 @@ export function createBot(options: CreateBotOptions): Bot {
             ),
           { attempts: sendAttempts, signal: controller?.signal, onError: emitError },
         ),
+      createAudioList: (name) =>
+        withRetry((signal) => client.createAudioList({ messageId: message.messageId, name }, signal), {
+          attempts: sendAttempts,
+          signal: controller?.signal,
+          onError: emitError,
+        }),
+      addAudioToList: (params) => addAudio(params),
       typing: async () => {
         await client.sendChatAction({ chatId: message.chat.id, action: "typing" }, controller?.signal);
       },
@@ -311,6 +332,14 @@ export function createBot(options: CreateBotOptions): Bot {
           controller?.signal,
         ),
     };
+  }
+
+  function addAudio(params: AddAudioToListParams): Promise<Audio> {
+    return sendWithRetry((send) => client.addAudioToList(params, send), {
+      attempts: sendAttempts,
+      signal: controller?.signal,
+      onError: emitError,
+    });
   }
 
   function makeCallbackContext(update: Update, callbackQuery: CallbackQuery): CallbackContext {
@@ -379,6 +408,7 @@ export function createBot(options: CreateBotOptions): Bot {
       errorListeners.push(listener);
       return bot;
     },
+    addAudioToList: addAudio,
     findChats(params) {
       return withRetry((signal) => client.findChats(params, signal), {
         attempts: sendAttempts,
@@ -448,10 +478,10 @@ export function createBot(options: CreateBotOptions): Bot {
  * answer twice — and reusing one key across different messages makes the server
  * discard the second SILENTLY, which is worse because it looks like it worked.
  */
-async function sendWithRetry(
-  send: (options: { idempotencyKey: string; signal?: AbortSignal }) => Promise<BotMessage>,
+async function sendWithRetry<T>(
+  send: (options: { idempotencyKey: string; signal?: AbortSignal }) => Promise<T>,
   options: RetryOptions,
-): Promise<BotMessage> {
+): Promise<T> {
   const idempotencyKey = newIdempotencyKey();
   return withRetry((signal) => send({ idempotencyKey, ...(signal ? { signal } : {}) }), options);
 }

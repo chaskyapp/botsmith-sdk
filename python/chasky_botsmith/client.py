@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import math
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator, Callable, Mapping, Sequence
 from urllib.parse import urlparse
@@ -12,12 +13,14 @@ import httpx
 
 from .commands import command_context_body, validate_command_context, validate_commands
 from .errors import APIError, DownloadError, TransportError, UsageError
-from .files import MAX_DOCUMENT_BYTES, InputFile, mentions_field, multipart_body
+from .files import MAX_AUDIO_BYTES, MAX_DOCUMENT_BYTES, InputFile, mentions_field, multipart_body
 from .keyboard import validate_keyboard
 from .reactions import reaction_for
 from .redact import redact_exception, token_segment
 from .types import (
     Attachment,
+    Audio,
+    AudioList,
     BotCommand,
     BotCommandScope,
     BotIdentity,
@@ -235,6 +238,68 @@ class Client:
             raise UsageError("find_chats requires exactly one of email and phone")
         raw = await self._call("findChats", {"email": email} if email else {"phone": phone})
         return [chat_from_wire(chat) for chat in (raw or {}).get("chats") or []]
+
+    async def create_audio_list(self, *, message_id: MessageID, name: str) -> AudioList:
+        """Create an audio list for whoever sent ``message_id``: a message a
+        person wrote to this bot in the last 24 hours, in the private chat or as
+        a mention or a reply to it in a group. A bot cannot name anyone else as
+        the owner.
+
+        One message gives one list, so the same call again answers the list
+        already made. An older message is 400 MESSAGE_TOO_OLD; one not
+        addressed to the bot is 404 MESSAGE_NOT_FOUND. Personal bots only.
+        """
+        if not message_id:
+            raise UsageError("create_audio_list requires a message_id")
+        if not name or not name.strip():
+            raise UsageError("create_audio_list requires a non-empty name")
+        raw = await self._call("createAudioList", {"message_id": message_id, "name": name})
+        return AudioList(list_id=raw["list_id"], name=raw["name"], owner_id=raw["owner_id"])
+
+    async def add_audio_to_list(
+        self,
+        *,
+        list_id: str,
+        title: str,
+        duration: float,
+        audio: InputFile,
+        idempotency_key: str | None = None,
+    ) -> Audio:
+        """Upload an audio (m4a, mp3, aac or wav, up to 25 MB) into a list that
+        authorizes this bot, streamed like a document. It counts against the
+        space of the list's owner. ``duration`` is in seconds, rounded up.
+
+        A shared list takes no audio from a bot: 403 AUDIO_LIST_SHARED. A list
+        that does not authorize the bot, or does not exist, is 404
+        AUDIO_LIST_NOT_FOUND.
+        """
+        if not list_id:
+            raise UsageError("add_audio_to_list requires a list_id")
+        if not title or not title.strip():
+            raise UsageError("add_audio_to_list requires a non-empty title")
+        if not math.isfinite(duration) or duration <= 0:
+            raise UsageError(f"add_audio_to_list requires a positive duration in seconds, got {duration!r}")
+        if audio.size > MAX_AUDIO_BYTES:
+            raise UsageError(
+                f"AUDIO_TOO_LARGE: {audio.file_name} is {audio.size} bytes; "
+                f"the limit is {MAX_AUDIO_BYTES} (25 MB)"
+            )
+        if audio.size <= 0:
+            raise UsageError(f"FILE_REQUIRED: {audio.file_name} is empty")
+        fields = {"list_id": list_id, "title": title, "duration": str(math.ceil(duration))}
+        content_type, length, body = multipart_body(fields, audio, "audio")
+        headers = {"Content-Type": content_type, "Content-Length": str(length)}
+        if idempotency_key:
+            headers["Idempotency-Key"] = idempotency_key
+        raw = await self._call("addAudioToList", None, headers, content=body())
+        return Audio(
+            track_id=raw["track_id"],
+            list_id=raw["list_id"],
+            title=raw["title"],
+            duration=raw["duration"],
+            mime_type=raw["mime_type"],
+            file_size=raw["file_size"],
+        )
 
     async def send_document(
         self,

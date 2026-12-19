@@ -65,6 +65,8 @@ POST <base>/bot<TOKEN>/getWebhookInfo
 POST <base>/bot<TOKEN>/setMyCommands
 POST <base>/bot<TOKEN>/getMyCommands
 POST <base>/bot<TOKEN>/deleteMyCommands
+POST <base>/bot<TOKEN>/createAudioList
+POST <base>/bot<TOKEN>/addAudioToList
 ```
 
 The token travels **in the path** and is the **only** credential. These routes
@@ -949,6 +951,18 @@ to read in full before writing a bot.
   METHOD_NOT_SUPPORTED_FOR_SMITH`, `400 INBOX_ID_REQUIRED`
   and `409 MAILDESK_REPLY_IDEMPOTENCY_CONFLICT`. (`g20`, one case; `g4`, one
   case for the last)
+
+- **G21 — An audio list is asked for by message, and filling it is never
+  doubled.** `createAudioList` takes `message_id` and `name`, and nothing that
+  names a person or a chat: the server takes the owner from the message, which
+  has to be one a person addressed to the bot in the last 24 hours. The same
+  message answers the same list, so the runtime's shortcut retries the
+  transient. `addAudioToList` is `multipart/form-data` (`list_id`, `title`,
+  `duration` in whole seconds, the file under `audio`), streamed with its
+  length like a document, up to 25 MB and refused locally above that or when
+  empty. Its shortcuts send one `Idempotency-Key` per audio, the same on every
+  retry (G4). `403 AUDIO_LIST_SHARED`, like every other refusal, is reported
+  and never resent, and the bot lives on. (`g21`, two cases)
 
 #### Administration (M1–M6)
 

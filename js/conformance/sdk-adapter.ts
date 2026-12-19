@@ -34,13 +34,20 @@ class SdkBotUnderTest implements BotUnderTest {
   constructor(options: BotUnderTestOptions) {
     const spec = options.handler;
     let documentPath: string | undefined;
-    if (spec.replyDocument) {
+    let audioPath: string | undefined;
+    if (spec.replyDocument || spec.audioList) {
+      const scratch = mkdtempSync(join(tmpdir(), "botsmith-conformance-"));
+      this.scratch = scratch;
       // Sparse: the size is what the case is about, and a 100 MB file of holes
       // costs no disk and no time to create.
-      this.scratch = mkdtempSync(join(tmpdir(), "botsmith-conformance-"));
-      documentPath = join(this.scratch, spec.replyDocument.fileName);
-      writeFileSync(documentPath, "");
-      truncateSync(documentPath, spec.replyDocument.bytes);
+      const sparse = (file: { fileName: string; bytes: number }): string => {
+        const path = join(scratch, file.fileName);
+        writeFileSync(path, "");
+        truncateSync(path, file.bytes);
+        return path;
+      };
+      if (spec.replyDocument) documentPath = sparse(spec.replyDocument);
+      if (spec.audioList) audioPath = sparse(spec.audioList);
     }
 
     this.bot = createBot({
@@ -90,6 +97,16 @@ class SdkBotUnderTest implements BotUnderTest {
         } catch (error) {
           this.errors.push(toReported(error));
         }
+      }
+      if (spec.audioList && audioPath) {
+        const { name, title, durationSeconds, fileName } = spec.audioList;
+        const list = await ctx.createAudioList(name);
+        await ctx.addAudioToList({
+          listId: list.listId,
+          title,
+          duration: durationSeconds,
+          audio: fileFromPath(audioPath, fileName),
+        });
       }
       if (spec.kind === "noop") return;
       if (spec.replyDocument && documentPath) {

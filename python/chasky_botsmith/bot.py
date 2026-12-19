@@ -17,6 +17,8 @@ from .polling import Polling, Transport, TransportDeps, _backoff
 from .types import (
     BotCommand,
     BotCommandScope,
+    Audio,
+    AudioList,
     BotMessage,
     CallbackQuery,
     Chat,
@@ -105,6 +107,30 @@ class Event:
             inbox_id=_inbox_for(self.message, inbox_id),
             suggested_reply=suggested_reply,
             origin_update_id=origin_update_id,
+        )
+
+    async def create_audio_list(self, name: str) -> AudioList:
+        """``Client.create_audio_list`` for whoever wrote this update's message,
+        with this bot authorized to add to it. The same message answers the same
+        list, so a transient failure is retried."""
+
+        async def call() -> AudioList:
+            return await self.client.create_audio_list(message_id=self.message.message_id, name=name)
+
+        return await _with_retry(call, attempts=self._attempts, on_error=self._on_error)
+
+    async def add_audio_to_list(
+        self, *, list_id: str, title: str, duration: float, audio: InputFile
+    ) -> Audio:
+        """``Bot.add_audio_to_list`` from inside a handler."""
+        return await _add_audio_with_retry(
+            self.client,
+            list_id=list_id,
+            title=title,
+            duration=duration,
+            audio=audio,
+            attempts=self._attempts,
+            on_error=self._on_error,
         )
 
     async def reply_document(
@@ -372,6 +398,21 @@ class Bot:
 
         return await _with_retry(call, attempts=self._attempts, on_error=self._emit_error)
 
+    async def add_audio_to_list(
+        self, *, list_id: str, title: str, duration: float, audio: InputFile
+    ) -> Audio:
+        """``Client.add_audio_to_list`` with a managed Idempotency-Key: a
+        transient failure resends the whole file under the same key."""
+        return await _add_audio_with_retry(
+            self.client,
+            list_id=list_id,
+            title=title,
+            duration=duration,
+            audio=audio,
+            attempts=self._attempts,
+            on_error=self._emit_error,
+        )
+
     async def run(self) -> None:
         """Poll until cancelled, or until a terminal failure, which is raised.
 
@@ -510,12 +551,33 @@ async def _send_with_retry(
     return await _with_key_retry(send, attempts=attempts, on_error=on_error)
 
 
+_T = TypeVar("_T")
+
+
+async def _add_audio_with_retry(
+    client: Client,
+    *,
+    list_id: str,
+    title: str,
+    duration: float,
+    audio: InputFile,
+    attempts: int,
+    on_error: Callable[[BaseException], None],
+) -> Audio:
+    async def send(key: str) -> Audio:
+        return await client.add_audio_to_list(
+            list_id=list_id, title=title, duration=duration, audio=audio, idempotency_key=key
+        )
+
+    return await _with_key_retry(send, attempts=attempts, on_error=on_error)
+
+
 async def _with_key_retry(
-    send: Callable[[str], Awaitable[BotMessage]],
+    send: Callable[[str], Awaitable[_T]],
     *,
     attempts: int,
     on_error: Callable[[BaseException], None],
-) -> BotMessage:
+) -> _T:
     """One logical send: one key, generated once, the same on every attempt."""
     key = str(uuid.uuid4())
 
@@ -523,9 +585,6 @@ async def _with_key_retry(
         return await send(key)
 
     return await _with_retry(call, attempts=attempts, on_error=on_error)
-
-
-_T = TypeVar("_T")
 
 
 async def _with_retry(

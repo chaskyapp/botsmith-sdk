@@ -54,6 +54,8 @@ export interface HandlerSpec {
   downloadAttachments?: boolean;
   /** Reply with a document of this many bytes instead of a text (G15). */
   replyDocument?: { fileName: string; bytes: number; caption?: string };
+  /** Create an audio list for the message and add a file of this size to it (G21). */
+  audioList?: { name: string; title: string; durationSeconds: number; fileName: string; bytes: number };
   /** Read the chat's whole history with the SDK's page iterator, pages of `limit` (G16). */
   readHistory?: { limit: number };
   /** React to the message with this string, through the SDK's reaction method (G17). */

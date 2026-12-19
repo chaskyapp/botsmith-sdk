@@ -369,3 +369,23 @@ export interface WireUpdate {
     data?: string;
   };
 }
+
+/**
+ * A list in Chasky's audio library. It belongs to the person who asked the bot
+ * for it, is born private and counts against their space.
+ */
+export interface AudioList {
+  listId: string;
+  name: string;
+  ownerId: UserID;
+}
+
+/** One audio of a list; `duration` is in seconds and `fileSize` in bytes. */
+export interface Audio {
+  trackId: string;
+  listId: string;
+  title: string;
+  duration: number;
+  mimeType: string;
+  fileSize: number;
+}

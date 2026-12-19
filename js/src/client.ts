@@ -1,6 +1,6 @@
 import { commandContextBody, validateCommandContext, validateCommands } from "./commands.js";
 import { ChaskyApiError, ChaskyDownloadError, ChaskyTransportError, ChaskyUsageError } from "./errors.js";
-import { MAX_DOCUMENT_BYTES, multipartBody, type InputFile } from "./files.js";
+import { MAX_AUDIO_BYTES, MAX_DOCUMENT_BYTES, multipartBody, type InputFile } from "./files.js";
 import { fromWireKeyboard, toWireKeyboard, validateKeyboard } from "./keyboard.js";
 import { reactionFor } from "./reactions.js";
 import { redactError, tokenSegment } from "./redact.js";
@@ -8,6 +8,8 @@ import type {
   Attachment,
   BotCommand,
   BotCommandScope,
+  Audio,
+  AudioList,
   BotIdentity,
   BotMessage,
   BotUser,
@@ -116,6 +118,23 @@ export interface SendNoteParams {
 export interface FindChatsParams {
   email?: string | undefined;
   phone?: string | undefined;
+}
+
+export interface CreateAudioListParams {
+  /** The message that asked for the list; its sender owns it. */
+  messageId: MessageID;
+  /** Up to 60 characters. */
+  name: string;
+}
+
+export interface AddAudioToListParams {
+  listId: string;
+  /** Up to 120 characters. */
+  title: string;
+  /** Length of the audio in seconds, declared by the bot; rounded up. */
+  duration: number;
+  /** Built like a document's file. The server reads the format from the bytes. */
+  audio: InputFile;
 }
 
 export interface SendDocumentParams {
@@ -316,6 +335,74 @@ export class ChaskyBotClient {
     const body = params.email ? { email: params.email } : { phone: params.phone };
     const raw = await this.call<{ chats?: WireChat[] }>("findChats", body, { signal });
     return (raw.chats ?? []).map(toChat);
+  }
+
+  /**
+   * Creates an audio list for whoever sent `messageId`: a message a person
+   * wrote to this bot in the last 24 hours, in the private chat or as a mention
+   * or a reply to it in a group. A bot cannot name anyone else as the owner.
+   * One message gives one list, so the same call again answers the list already
+   * made. An older message is 400 MESSAGE_TOO_OLD; one not addressed to the bot
+   * is 404 MESSAGE_NOT_FOUND. Personal bots only.
+   */
+  async createAudioList(params: CreateAudioListParams, signal?: AbortSignal): Promise<AudioList> {
+    if (!params.messageId) throw new ChaskyUsageError("createAudioList requires a messageId");
+    if (!params.name?.trim()) throw new ChaskyUsageError("createAudioList requires a non-empty name");
+    const raw = await this.call<{ list_id: string; name: string; owner_id: string }>(
+      "createAudioList",
+      { message_id: params.messageId, name: params.name },
+      { signal },
+    );
+    return { listId: raw.list_id, name: raw.name, ownerId: raw.owner_id };
+  }
+
+  /**
+   * Uploads an audio (m4a, mp3, aac or wav, up to 25 MB) into a list that
+   * authorizes this bot, streamed like a document. It counts against the space
+   * of the list's owner. A shared list takes no audio from a bot: 403
+   * AUDIO_LIST_SHARED. A list that does not authorize the bot, or does not
+   * exist, is 404 AUDIO_LIST_NOT_FOUND.
+   */
+  async addAudioToList(
+    params: AddAudioToListParams,
+    options: { idempotencyKey?: string | undefined; signal?: AbortSignal | undefined } = {},
+  ): Promise<Audio> {
+    if (!params.listId) throw new ChaskyUsageError("addAudioToList requires a listId");
+    if (!params.title?.trim()) throw new ChaskyUsageError("addAudioToList requires a non-empty title");
+    if (!Number.isFinite(params.duration) || params.duration <= 0) {
+      throw new ChaskyUsageError(`addAudioToList requires a positive duration in seconds, got ${params.duration}`);
+    }
+    const size = await params.audio.size();
+    if (size > MAX_AUDIO_BYTES) {
+      throw new ChaskyUsageError(
+        `AUDIO_TOO_LARGE: ${params.audio.fileName} is ${size} bytes; the limit is ${MAX_AUDIO_BYTES} (25 MB)`,
+      );
+    }
+    if (size <= 0) throw new ChaskyUsageError(`FILE_REQUIRED: ${params.audio.fileName} is empty`);
+
+    const fields = { list_id: params.listId, title: params.title, duration: String(Math.ceil(params.duration)) };
+    const multipart = multipartBody(fields, params.audio, size, "audio");
+    const headers: Record<string, string> = {
+      "content-type": multipart.contentType,
+      "content-length": String(multipart.length),
+    };
+    if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+    const raw = await this.call<{
+      track_id: string;
+      list_id: string;
+      title: string;
+      duration: number;
+      mime_type: string;
+      file_size: number;
+    }>("addAudioToList", multipart.body, { headers, signal: options.signal });
+    return {
+      trackId: raw.track_id,
+      listId: raw.list_id,
+      title: raw.title,
+      duration: raw.duration,
+      mimeType: raw.mime_type,
+      fileSize: raw.file_size,
+    };
   }
 
   async sendDocument(
@@ -618,7 +705,7 @@ export class ChaskyBotClient {
     options: { headers?: Record<string, string>; signal?: AbortSignal | undefined },
   ): Promise<T> {
     const url = `${this.baseUrl}/${tokenSegment(this.token)}/${method}`;
-    // A stream is a prepared body (sendDocument); anything else is JSON.
+    // A stream is a prepared body (a file upload); anything else is JSON.
     const streamed = body instanceof ReadableStream;
     let response: Response;
     try {
