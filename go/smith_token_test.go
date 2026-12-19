@@ -153,7 +153,7 @@ func TestSmithErrorsAreBusinessErrors(t *testing.T) {
 	}{
 		{400, DescChatIDInvalid}, {400, DescMethodNotSupportedOnSurface}, {400, DescMethodNotSupportedForSmith},
 		{403, DescSmithCapabilityNotGranted}, {403, DescSmithLoopPaused}, {403, DescSmithsDisabled},
-		{403, DescSmithsNotAvailable}, {403, DescSmithsExternalDisabled}, {400, DescSmithArchived},
+		{403, DescSmithsNotAvailable}, {403, DescSmithsExternalDisabled}, {403, DescSmithArchived},
 		{400, DescInboxIDRequired}, {409, DescMaildeskReplyIdempotencyConflict},
 	} {
 		err := &APIError{Code: d.code, Description: d.description, Method: "sendMessage"}

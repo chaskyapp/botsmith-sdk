@@ -126,7 +126,7 @@ export const ErrorDescription = {
   SmithsNotAvailable: "SMITHS_NOT_AVAILABLE",
   /** 403: external organization bots are disabled. */
   SmithsExternalDisabled: "SMITHS_EXTERNAL_DISABLED",
-  /** 400: the bot is archived. */
+  /** 403: the bot is archived. */
   SmithArchived: "SMITH_ARCHIVED",
   /**
    * 400: the chat is an `inbox:conv:` one and the call carried no inbox id.

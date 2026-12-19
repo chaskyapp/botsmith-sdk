@@ -131,7 +131,7 @@ SMITHS_DISABLED = "SMITHS_DISABLED"
 SMITHS_NOT_AVAILABLE = "SMITHS_NOT_AVAILABLE"
 #: 403: external organization bots are disabled.
 SMITHS_EXTERNAL_DISABLED = "SMITHS_EXTERNAL_DISABLED"
-#: 400: the bot is archived.
+#: 403: the bot is archived.
 SMITH_ARCHIVED = "SMITH_ARCHIVED"
 #: 400: the chat is an ``inbox:conv:`` one and the call carried no inbox id.
 #: ``Event.reply`` and ``Event.note`` fill it in from the message; the client

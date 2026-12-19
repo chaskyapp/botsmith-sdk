@@ -370,7 +370,7 @@ the bot.
 | 403 | `SMITHS_DISABLED` | Organization bots are disabled | From a send: reports it, no retry. From the poll it is a **pause**, not a stop: the bot reports it once and keeps polling every 30 seconds (`pausedRetry`) until BotSmith is turned back on |
 | 403 | `SMITHS_NOT_AVAILABLE` | Organization bots are not available | Reports it, no retry |
 | 403 | `SMITHS_EXTERNAL_DISABLED` | External organization bots are disabled | Reports it, no retry |
-| 400 | `SMITH_ARCHIVED` | The bot is archived | Reports it, no retry |
+| 403 | `SMITH_ARCHIVED` | The bot is archived | From a send: reports it, no retry. From the poll it stops the bot, like any other `403` |
 | 400 | `INBOX_ID_REQUIRED` | An `inbox:conv:` chat and no inbox id | Reports it, no retry |
 | 409 | `MAILDESK_REPLY_IDEMPOTENCY_CONFLICT` | A Maildesk reply repeated an `Idempotency-Key` with another text | Reports it, no retry |
 | 429 | `SMITH_FIND_CHATS_RATE_LIMITED` | More than 30 `findChats` searches a minute | Waits `retry_after`, then retries (the bot's method; the raw call does not) |

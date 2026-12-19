@@ -94,7 +94,7 @@ for (const [code, description] of [
   [403, ErrorDescription.SmithsDisabled],
   [403, ErrorDescription.SmithsNotAvailable],
   [403, ErrorDescription.SmithsExternalDisabled],
-  [400, ErrorDescription.SmithArchived],
+  [403, ErrorDescription.SmithArchived],
   [400, ErrorDescription.InboxIdRequired],
   [409, ErrorDescription.MaildeskReplyIdempotencyConflict],
 ] as const) {
