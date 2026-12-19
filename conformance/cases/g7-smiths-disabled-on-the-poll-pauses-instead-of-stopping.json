@@ -1,0 +1,85 @@
+{
+  "id": "g7-smiths-disabled-on-the-poll-pauses-instead-of-stopping",
+  "contractVersion": "1.0",
+  "guarantee": "G7",
+  "title": "A 403 SMITHS_DISABLED from the poll pauses the bot: it keeps polling and reports the pause once",
+  "why": "An organization admin turned BotSmith off. The server answers the poll with 403 SMITHS_DISABLED and documents it as a pause: the token works again when smiths are turned on. Treated as the terminal 403 it ends Run, and the bot never comes back, because nothing restarts a stopped process; this was seen in a real pilot. The case pins three things: the bot is still alive after two paused polls and polls again, it reports the pause ONCE and not on every poll while it lasts (a pause can last days at one poll every 30 seconds), and it never leaks the token. This is the single place the SDK reads a description (spec 10.1).",
+  "bot": {
+    "transport": "polling",
+    "token": "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "reply"
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 403,
+        "body": {
+          "ok": false,
+          "error_code": 403,
+          "description": "SMITHS_DISABLED"
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 403,
+        "body": {
+          "ok": false,
+          "error_code": 403,
+          "description": "SMITHS_DISABLED"
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "errorsReported": [
+      {
+        "code": 403,
+        "contains": "SMITHS_DISABLED",
+        "notContains": "{token}"
+      }
+    ],
+    "errorsReportedCount": 1
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

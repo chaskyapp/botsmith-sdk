@@ -22,7 +22,8 @@ export class ChaskyApiError extends Error {
 /**
  * Descriptions the server publishes for groups and rate limits, so a bot can
  * tell them apart in its own handling without typing the strings. The SDK
- * itself never branches on a description; flow control is `code` (§10.1).
+ * itself never branches on a description; flow control is `code` (§10.1), with
+ * one exception: a 403 `SmithsDisabled` from the poll.
  */
 export const ErrorDescription = {
   /** 403: a group where this bot is not an active member (it was removed). */
@@ -115,7 +116,11 @@ export const ErrorDescription = {
    * retried, and the bot lives on.
    */
   SmithLoopPaused: "SMITH_LOOP_PAUSED",
-  /** 403: organization bots are disabled. */
+  /**
+   * 403: organization bots are disabled. From the poll it is a pause, not a
+   * stop: the runtime keeps polling every `pausedRetryMs` and reports it once
+   * (§10.2). From a single call it is a business error.
+   */
   SmithsDisabled: "SMITHS_DISABLED",
   /** 403: organization bots are not available. */
   SmithsNotAvailable: "SMITHS_NOT_AVAILABLE",
@@ -175,7 +180,11 @@ export class ChaskyUsageError extends Error {
   }
 }
 
-export type ErrorClass = "terminal" | "business" | "transient";
+/**
+ * `paused` is a `403 SMITHS_DISABLED` from the poll: an administrator turned
+ * BotSmith off for the organization. The bot keeps polling, slowly (§10.2).
+ */
+export type ErrorClass = "terminal" | "business" | "transient" | "paused";
 
 /**
  * How long to wait before retrying: the backoff, or what the server asked
@@ -198,11 +207,18 @@ export function retryDelayMs(error: unknown, backoffMs: number): number {
  * the bot itself is barred — terminal. A 403 from a send means that one chat is
  * not ours — business, and the bot lives on. Same for 401 and 409: fatal to the
  * poller, reportable to a single call.
+ *
+ * The ONE exception reads the description (§10.1): a 403 from the poll whose
+ * description is `SMITHS_DISABLED` is `paused`. The server declares it a pause,
+ * and stopping on it would leave the bot dead with nothing to restart it.
  */
 export function classify(error: unknown, source: "poll" | "call"): ErrorClass {
   if (error instanceof ChaskyApiError) {
     // A 429 is "not yet", from any source: never terminal, never dropped (G11).
     if (error.code >= 500 || error.code === 429) return "transient";
+    if (source === "poll" && error.code === 403 && error.description === ErrorDescription.SmithsDisabled) {
+      return "paused";
+    }
     if (source === "poll" && (error.code === 401 || error.code === 403 || error.code === 409)) {
       return "terminal";
     }

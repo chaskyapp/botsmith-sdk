@@ -734,7 +734,7 @@ function toMemberState(raw: WireMemberState | undefined): ChatMemberState {
 }
 
 /** G10: a kind without a field here still becomes an Update, carrying `raw`. */
-function toUpdate(raw: WireUpdate): Update {
+export function toUpdate(raw: WireUpdate): Update {
   const update: Update = { updateId: raw.update_id, raw: raw as unknown as Record<string, unknown> };
   if (raw.message) update.message = toBotMessage(raw.message);
   const member = raw.my_chat_member;

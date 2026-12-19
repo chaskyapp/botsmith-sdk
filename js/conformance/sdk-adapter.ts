@@ -52,6 +52,7 @@ class SdkBotUnderTest implements BotUnderTest {
         // Short so a case that exercises a retry finishes inside its timeout.
         retryBaseMs: 20,
         retryMaxMs: 200,
+        pausedRetryMs: 20,
       }),
       onWarning: (message) => this.warnings.push(message),
       allowInsecureTransport: true, // the fake server is plain http on loopback

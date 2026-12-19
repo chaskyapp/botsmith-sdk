@@ -367,7 +367,7 @@ the bot.
 | 400 | `METHOD_NOT_SUPPORTED_FOR_SMITH` | The method is not offered to organization bots | Reports it, no retry |
 | 403 | `SMITH_CAPABILITY_NOT_GRANTED` | The bot was not granted the capability the call needs | Reports it, no retry |
 | 403 | `SMITH_LOOP_PAUSED` | Five messages from the bot in a row in a chat where no member wrote; a member writing releases it, and so do 24 hours | Reports it, no retry, the bot lives on |
-| 403 | `SMITHS_DISABLED` | Organization bots are disabled | Reports it, no retry |
+| 403 | `SMITHS_DISABLED` | Organization bots are disabled | From a send: reports it, no retry. From the poll it is a **pause**, not a stop: the bot reports it once and keeps polling every 30 seconds (`pausedRetry`) until BotSmith is turned back on |
 | 403 | `SMITHS_NOT_AVAILABLE` | Organization bots are not available | Reports it, no retry |
 | 403 | `SMITHS_EXTERNAL_DISABLED` | External organization bots are disabled | Reports it, no retry |
 | 400 | `SMITH_ARCHIVED` | The bot is archived | Reports it, no retry |
@@ -684,6 +684,21 @@ and keep running.
 | 400 | `COMMAND_DUPLICATED` | A name used twice (the SDK refuses it first) |
 | 400 | `SCOPE_NOT_SUPPORTED` | A scope other than `default` (the SDK refuses it first) |
 | 400 | `LANGUAGE_CODE_NOT_SUPPORTED` | A non-empty `language_code` (the SDK refuses it first) |
+
+## Reading a webhook delivery
+
+The server delivers a webhook as an HTTPS `POST` whose body is one update, in
+the shape of one `getUpdates` result element, with the secret in the header
+`X-Chasky-Bot-Api-Secret-Token`. The SDK does not run an HTTP server; it gives
+your own handler the two pieces it needs (spec §11):
+
+| | Go | TypeScript | Python |
+|---|---|---|---|
+| Check the secret (constant time) | `chaskybot.VerifyWebhookSecret(r.Header, secret)` | `verifyWebhookSecret(req.headers, secret)` | `verify_webhook_secret(headers, secret)` |
+| Read the body into an `Update` | `chaskybot.ParseUpdate(body)` | `parseUpdate(body)` | `parse_update(body)` |
+
+Do not decode the body into `Update` yourself: its `date` is a time and the wire
+carries a number. `Raw` / `raw` keeps the delivery as it arrived.
 
 ## Decisions
 

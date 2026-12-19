@@ -62,6 +62,9 @@ const (
 	classTransient errorClass = iota
 	classTerminal
 	classBusiness
+	// classPaused is a 403 SMITHS_DISABLED from the poll: an administrator
+	// turned BotSmith off for the organization. The bot keeps polling, slowly.
+	classPaused
 )
 
 type errorSource int
@@ -78,10 +81,16 @@ const (
 // and is terminal; a 403 from a send means that one chat is not ours and the
 // bot lives on. Reading the method is both correct and immune to a description
 // the server never promised to keep enumerated.
+//
+// The ONE exception is a 403 from the poll whose description is SMITHS_DISABLED
+// (§10.1): the server declares it a pause, and stopping on it would leave the
+// bot dead with nothing to restart it.
 func classify(err error, source errorSource) errorClass {
 	var api *APIError
 	if errors.As(err, &api) {
 		switch {
+		case source == sourcePoll && api.Code == 403 && api.Description == DescSmithsDisabled:
+			return classPaused
 		// A 429 is "not yet", from any source: never terminal, never dropped (G11).
 		case api.Code >= 500 || api.Code == 429:
 			return classTransient
@@ -112,7 +121,8 @@ func retryDelay(err error, backoff time.Duration) time.Duration {
 
 // Descriptions the server documents for group sends. They are for logs and for
 // the author's own branching; the SDK itself never reads a description, because
-// flow control is the Code (§10.1).
+// flow control is the Code (§10.1), with one exception: a 403 SMITHS_DISABLED
+// from the poll (see DescSmithsDisabled).
 const (
 	DescBotNotAMember     = "BOT_NOT_A_MEMBER"
 	DescMentionNotAMember = "MENTION_NOT_A_MEMBER"
@@ -166,7 +176,9 @@ const (
 	// chat where no member wrote. A member writing releases it, and so do 24
 	// hours. It has no RetryAfter and is never retried; the bot lives on.
 	DescSmithLoopPaused = "SMITH_LOOP_PAUSED"
-	// DescSmithsDisabled is a 403: organization bots are disabled.
+	// DescSmithsDisabled is a 403: organization bots are disabled. From the poll
+	// it is a pause, not a stop: the runtime keeps polling every PausedRetry
+	// and reports it once (§10.2). From a single call it is a business error.
 	DescSmithsDisabled = "SMITHS_DISABLED"
 	// DescSmithsNotAvailable is a 403: organization bots are not available.
 	DescSmithsNotAvailable = "SMITHS_NOT_AVAILABLE"

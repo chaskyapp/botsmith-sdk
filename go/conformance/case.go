@@ -163,7 +163,11 @@ type Assertions struct {
 		Contains    string `json:"contains"`
 		NotContains string `json:"notContains"`
 	} `json:"errorsReported"`
-	Warnings []struct {
+	// ErrorsReportedCount: exactly this many errors were reported, no more.
+	// errorsReported matches by position and never counts, so "reported once"
+	// needs this (G7).
+	ErrorsReportedCount *int `json:"errorsReportedCount"`
+	Warnings            []struct {
 		Contains string `json:"contains"`
 	} `json:"warnings"`
 	// SecondStartRejected: the second Start failed locally, with no request (G1).

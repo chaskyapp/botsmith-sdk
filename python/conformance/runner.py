@@ -509,6 +509,15 @@ def _check_assertions(
             Failure("assert.errorsReported", f"expected no errors, got {[e.message for e in bot.errors]}")
         )
 
+    count = want.get("errorsReportedCount")
+    if count is not None and len(bot.errors) != count:
+        failures.append(
+            Failure(
+                "assert.errorsReportedCount",
+                f"expected exactly {count} reported error(s), got {len(bot.errors)}",
+            )
+        )
+
     for warning in want.get("warnings", []):
         if not any(warning["contains"].lower() in w.lower() for w in bot.warnings):
             failures.append(

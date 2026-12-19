@@ -696,7 +696,7 @@ bot.command("start", ctx => ctx.reply("Hi, I'm pepi."));
 bot.on("text",       ctx => ctx.reply(`You said: ${ctx.message.text}`));
 
 bot.onError(err => logger.error(err));       // already redacted (§10.3)
-bot.onFatal(err => process.exit(1));         // 401/403/409: the bot does not continue
+bot.onFatal(err => process.exit(1));         // 401/403/409 from the poll: the bot does not continue (a paused org is not one, §10.2)
 
 await bot.start();
 await bot.stop();                            // cuts the in-flight long poll
@@ -779,7 +779,11 @@ to read in full before writing a bot.
   `onFatal`: retrying a revoked token is infinite noise, and retrying a `409` is
   an **eviction war** where two instances displace each other and neither
   processes anything (§3.1). Network errors, `5xx` and timeouts retry with
-  exponential backoff and jitter.
+  exponential backoff and jitter. **One `403` from the poll is not terminal:**
+  `SMITHS_DISABLED` means an administrator paused BotSmith for the
+  organization, so the bot keeps polling every `pausedRetry` (30 seconds by
+  default), reports the pause once, and resumes by itself (§10.2). Every other
+  `401`, `403` and `409` from the poll is terminal, as stated.
 - **G8 — Clean cancellation.** `stop()` aborts the in-flight long poll; it does
   not wait up to 30 seconds for the server's deadline to expire.
 - **G9 — Identifiers are re-emitted exactly as received.** The SDK never converts
@@ -1064,6 +1068,16 @@ class ChaskyTransportError extends Error { readonly cause: unknown }
 Flow control goes **through `code`**, never through `description`: the server
 declares the description readable and stable, but not enumerated.
 
+**One narrow exception, and the only place the SDK reads `description`:** a
+`403` **from the poll** whose description is `SMITHS_DISABLED` (§10.2, class
+*Paused*). The server declares this value a stable code with pause semantics
+("the organization is inactive or has BotSmith turned off; the token works again
+when it is turned on"), and the alternative is worse than reading one string: a
+terminal stop on an administrator's pause leaves the bot dead with nothing to
+restart it. The exception is exact-match on that one value, from that one call;
+every other description, and the same description from a single call, keeps the
+rule above.
+
 ### 10.2 Classification
 
 **Classification is by code *and by which call produced it*, never by
@@ -1075,13 +1089,14 @@ more robustly.
 
 | Class | Codes | What the SDK does |
 |---|---|---|
-| Terminal | `401`, `403`, `409` — **from the poll** | Stops the bot, fires `onFatal`. No retry. A `409 CONFLICT_POLLING` retried is an eviction war (§3.1), and the message says "another instance took over polling", not "configuration error". |
+| Terminal | `401`, `403`, `409` — **from the poll**, except the Paused case below | Stops the bot, fires `onFatal`. No retry. A `409 CONFLICT_POLLING` retried is an eviction war (§3.1), and the message says "another instance took over polling", not "configuration error". |
+| Paused | `403` **from the poll** whose description is `SMITHS_DISABLED` (the one description the SDK reads, §10.1) | Does **not** stop the bot. Keeps polling every `pausedRetry` (default 30 seconds; the wait ends at once on `stop()`, G8). It reports the error through `onError` **once**, on entering the pause, and not on every poll while it lasts; after a successful poll the pause is over, and a later `SMITHS_DISABLED` reports again. |
 | Business | `400`, `403`, `404` — **from a single call** | Returns the error to the caller. No retry: retrying an empty `text` yields an empty `text`. |
 | Transient | `500`, `5xx`, network, timeout | Exponential backoff with jitter, **reusing the same `Idempotency-Key`**. |
 | Rate-limited | `429 TOO_MANY_REQUESTS` — **from any call, the poll included** | Transient: waits at least `parameters.retry_after` seconds (longer if the backoff is longer), then retries with the same key (G11). |
 
 The reasoning: a `403` while **polling** means this bot is barred from polling at
-all — terminal. A `403` from a **send** means that one chat is not ours — the bot
+all — terminal, unless the server says it is only paused (`SMITHS_DISABLED`). A `403` from a **send** means that one chat is not ours — the bot
 lives on. Same shape for `401`. Reading the method is both correct and immune to
 a description the server never promised to keep enumerated.
 
@@ -1191,9 +1206,27 @@ createBot({ token, transport: webhook({ ... }) })    // once it exists
 
 That is the whole promise: `bot.on("text", ...)` survives the switch.
 
-**What is NOT committed:** the shape of the HTTP handler, the name of the secret
-header, the server's retry model, the body format. All of it is unbuilt, and
-committing to it today would be inventing the server's contract from the client.
+**What is known now, because the server delivers webhooks:** a delivery is an
+HTTPS `POST` whose body is **one update, as JSON, in exactly the shape of one
+element of `getUpdates`' `result`** (the same wire struct: `message.date` is
+Unix seconds as a number), and the secret travels in the header
+`X-Chasky-Bot-Api-Secret-Token`. The SDK offers the two pieces an author's own
+HTTP handler needs, and nothing more:
+
+| | Go | TypeScript | Python |
+|---|---|---|---|
+| The header name | `WebhookSecretHeader` | `WEBHOOK_SECRET_HEADER` | `WEBHOOK_SECRET_HEADER` |
+| Read a body into the same `Update` the poll hands a handler (`raw` kept) | `ParseUpdate(body)` | `parseUpdate(body)` | `parse_update(body)` |
+| Check the secret, in constant time; false when the secret or the header is empty | `VerifyWebhookSecret(h, secret)` | `verifyWebhookSecret(headers, secret)` | `verify_webhook_secret(headers, secret)` |
+
+Decoding the body straight into the public `Update` fails because its `date` is
+a time and the wire's is a number; `parseUpdate` is the same mapping the poll
+uses.
+
+**What is NOT committed:** a `webhook()` transport, an HTTP handler or server
+inside the SDK, and the server's retry model (how many times, and how fast, it
+redelivers). None of it is known, and committing to it today would be inventing
+the server's contract from the client.
 
 **Three things the SDK does know already**, because they are decided server-side:
 

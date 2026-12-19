@@ -188,6 +188,7 @@ Everything that is not an observed request.
 | `botStopped` | whether the bot stopped on its own by the end of the run |
 | `handlerRuns` | `[{ "updateId": N, "times": M }]` — exact run counts |
 | `errorsReported` | `[{ "code": N, "contains": "...", "notContains": "..." }]` — errors surfaced to the author. `contains` is how a case names an error the SDK raised locally, which has no code (G15). An explicit `[]` means none at all; an absent field says nothing |
+| `errorsReportedCount` | exactly this many errors were reported, no more. `errorsReported` matches by position and never counts, so "reported once, not on every poll" needs this (G7) |
 | `warnings` | `[{ "contains": "..." }]` — warnings emitted (G6, D8) |
 | `secondStartRejected` | the second `start()` failed locally, without a request (G1) |
 | `stoppedWithinMs` | `stop()` returned within this many milliseconds (G8) |

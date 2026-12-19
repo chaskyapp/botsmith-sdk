@@ -100,8 +100,9 @@ from .keyboard import (
     url_button,
     validate_keyboard,
 )
-from .polling import Polling, Transport
+from .polling import DEFAULT_PAUSED_RETRY, Polling, Transport
 from .reactions import MAX_REACTION_CODE_POINTS, reaction_key
+from .webhook import WEBHOOK_SECRET_HEADER, parse_update, verify_webhook_secret
 from .types import (
     Attachment,
     BotCommand,
@@ -125,6 +126,10 @@ from .types import (
 )
 
 __all__ = [
+    "DEFAULT_PAUSED_RETRY",
+    "WEBHOOK_SECRET_HEADER",
+    "parse_update",
+    "verify_webhook_secret",
     "BUTTON_URL_INVALID",
     "CALLBACK_DATA_TOO_LONG",
     "CALLBACK_QUERY_ALREADY_ANSWERED",

@@ -1,0 +1,50 @@
+{
+  "id": "g7-other-403-on-the-poll-stops-the-bot",
+  "contractVersion": "1.0",
+  "guarantee": "G7",
+  "title": "Any other 403 from the poll still stops the bot: the SMITHS_DISABLED pause is the only exception",
+  "why": "The pause exception reads a description, so it must stay as narrow as the server's promise. A 403 SMITH_ARCHIVED from the poll means this bot will never be allowed to poll again, and retrying it forever is noise. A port that widens the exception to 'any 403 from an organization bot' or 'any description starting with SMITH' would keep an archived bot polling until someone noticed. No repeat: the exhaustive exchange list is the assertion that not one more poll follows.",
+  "bot": {
+    "transport": "polling",
+    "token": "bsmt1_0123456789abcdef0123456789abcdef_Zz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZz9-_AaZ",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "reply"
+    }
+  },
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 403,
+        "body": {
+          "ok": false,
+          "error_code": 403,
+          "description": "SMITH_ARCHIVED"
+        }
+      }
+    }
+  ],
+  "assert": {
+    "botStopped": true,
+    "errorsReported": [
+      {
+        "code": 403,
+        "notContains": "{token}"
+      }
+    ],
+    "errorsReportedCount": 1
+  },
+  "run": {
+    "timeoutMs": 3000
+  }
+}

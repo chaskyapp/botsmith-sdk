@@ -123,7 +123,9 @@ SMITH_CAPABILITY_NOT_GRANTED = "SMITH_CAPABILITY_NOT_GRANTED"
 #: member writing releases it, and so do 24 hours. No ``retry_after``; never
 #: retried, and the bot lives on.
 SMITH_LOOP_PAUSED = "SMITH_LOOP_PAUSED"
-#: 403: organization bots are disabled.
+#: 403: organization bots are disabled. From the poll it is a pause, not a
+#: stop: the runtime keeps polling every ``paused_retry`` and reports it once
+#: (§10.2). From a single call it is a business error.
 SMITHS_DISABLED = "SMITHS_DISABLED"
 #: 403: organization bots are not available.
 SMITHS_NOT_AVAILABLE = "SMITHS_NOT_AVAILABLE"
@@ -143,7 +145,9 @@ SMITH_FIND_CHATS_RATE_LIMITED = "SMITH_FIND_CHATS_RATE_LIMITED"
 #: message.
 MAILDESK_REPLY_IDEMPOTENCY_CONFLICT = "MAILDESK_REPLY_IDEMPOTENCY_CONFLICT"
 
-ErrorClass = Literal["terminal", "business", "transient"]
+#: ``paused`` is a ``403 SMITHS_DISABLED`` from the poll: an administrator turned
+#: BotSmith off for the organization. The bot keeps polling, slowly (§10.2).
+ErrorClass = Literal["terminal", "business", "transient", "paused"]
 ErrorSource = Literal["poll", "call"]
 
 
@@ -164,12 +168,19 @@ def classify(error: BaseException, source: ErrorSource) -> ErrorClass:
     all and is terminal; a 403 from a send means that one chat is not ours and
     the bot lives on. Reading the method is both correct and immune to a
     description the server never promised to keep enumerated.
+
+    The ONE exception reads the description (§10.1): a 403 from the poll whose
+    description is ``SMITHS_DISABLED`` is ``paused``. The server declares it a
+    pause, and stopping on it would leave the bot dead with nothing to restart
+    it.
     """
     if isinstance(error, APIError):
         # A 429 is "not yet", from any source: never terminal, never dropped
         # (G11).
         if error.code >= 500 or error.code == 429:
             return "transient"
+        if source == "poll" and error.code == 403 and error.description == SMITHS_DISABLED:
+            return "paused"
         if source == "poll" and error.code in (401, 403, 409):
             return "terminal"
         if source == "call" and error.code == 401:
