@@ -185,7 +185,7 @@ const (
 	// DescSmithsExternalDisabled is a 403: external organization bots are
 	// disabled.
 	DescSmithsExternalDisabled = "SMITHS_EXTERNAL_DISABLED"
-	// DescSmithArchived is a 400: the bot is archived.
+	// DescSmithArchived is a 403: the bot is archived.
 	DescSmithArchived = "SMITH_ARCHIVED"
 	// DescInboxIDRequired is a 400: the chat is an inbox:conv: one and the
 	// call carried no inbox id. An event's shortcuts fill it in from the

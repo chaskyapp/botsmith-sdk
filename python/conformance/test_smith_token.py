@@ -120,7 +120,7 @@ class SmithTokenTest(unittest.IsolatedAsyncioTestCase):
             (403, SMITHS_DISABLED),
             (403, SMITHS_NOT_AVAILABLE),
             (403, SMITHS_EXTERNAL_DISABLED),
-            (400, SMITH_ARCHIVED),
+            (403, SMITH_ARCHIVED),
             (400, INBOX_ID_REQUIRED),
             (409, MAILDESK_REPLY_IDEMPOTENCY_CONFLICT),
         ):
