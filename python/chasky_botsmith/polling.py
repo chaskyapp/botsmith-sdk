@@ -27,8 +27,9 @@ class Transport(Protocol):
 
     When the server grows outbound webhooks, a Webhook transport joins it and
     the caller's handlers do not change. That is the whole promise — nothing
-    about the webhook's shape is committed here, because the server has not
-    built it.
+    about a webhook transport's shape is committed here (§11).
+    ``parse_update`` and ``verify_webhook_secret`` are what an author's own
+    HTTP handler needs today.
     """
 
     kind: str
@@ -45,6 +46,11 @@ class Transport(Protocol):
 DEFAULT_POLL_TIMEOUT_SECONDS = 25
 
 
+#: Seconds between polls while the organization has BotSmith turned off (a
+#: ``403 SMITHS_DISABLED`` from the poll).
+DEFAULT_PAUSED_RETRY = 30.0
+
+
 class Polling:
     """``timeout_seconds=None`` (the default) means "not set" and uses
     ``DEFAULT_POLL_TIMEOUT_SECONDS``; an explicit ``0`` is honoured as short
@@ -59,6 +65,7 @@ class Polling:
         timeout_seconds: int | None = None,
         retry_base: float = 0.25,
         retry_max: float = 8.0,
+        paused_retry: float = DEFAULT_PAUSED_RETRY,
     ) -> None:
         self._limit = limit
         self._timeout_seconds = (
@@ -66,6 +73,7 @@ class Polling:
         )
         self._retry_base = retry_base
         self._retry_max = retry_max
+        self._paused_retry = paused_retry
 
     async def run(self, deps: TransportDeps) -> None:
         # The ENTIRE state of the loop: one integer.
@@ -76,6 +84,9 @@ class Polling:
         # day they diverge.
         last_seen = -1
         failures = 0
+        # True from the first SMITHS_DISABLED until a poll succeeds, so the
+        # pause is reported once and not on every poll while it lasts.
+        paused = False
 
         while True:
             try:
@@ -85,10 +96,22 @@ class Polling:
                     timeout_seconds=self._timeout_seconds,
                 )
                 failures = 0
+                paused = False
             except asyncio.CancelledError:
                 raise
             except Exception as error:  # noqa: BLE001 - classify decides
-                if classify(error, "poll") == "terminal":
+                error_class = classify(error, "poll")
+                if error_class == "paused":
+                    # An administrator turned BotSmith off for the
+                    # organization. It is a pause: the token works again when
+                    # it is turned on, so the bot waits instead of stopping
+                    # (§10.2).
+                    if not paused:
+                        paused = True
+                        deps.on_error(error)
+                    await asyncio.sleep(self._paused_retry)
+                    continue
+                if error_class == "terminal":
                     # 401, 403 and 409 while polling all mean the same thing:
                     # this bot will not be allowed to poll. Retrying a 409 in
                     # particular is an eviction war — two instances displacing

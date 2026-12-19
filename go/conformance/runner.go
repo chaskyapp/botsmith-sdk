@@ -445,6 +445,13 @@ func checkAssertions(c Case, bot BotUnderTest, secondStartRejected bool, stopDur
 		})
 	}
 
+	if n := c.Assert.ErrorsReportedCount; n != nil && len(errs) != *n {
+		failures = append(failures, Failure{
+			Where:  "assert.errorsReportedCount",
+			Detail: fmt.Sprintf("expected exactly %d reported error(s), got %d", *n, len(errs)),
+		})
+	}
+
 	warnings := bot.Warnings()
 	for _, want := range c.Assert.Warnings {
 		found := false

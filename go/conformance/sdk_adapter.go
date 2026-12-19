@@ -46,8 +46,9 @@ func NewSDKBot(opts BotOptions) BotUnderTest {
 			Limit:          opts.Limit,
 			TimeoutSeconds: opts.TimeoutSeconds,
 			// Short so a case exercising a retry finishes inside its timeout.
-			RetryBase: 20 * time.Millisecond,
-			RetryMax:  200 * time.Millisecond,
+			RetryBase:   20 * time.Millisecond,
+			RetryMax:    200 * time.Millisecond,
+			PausedRetry: 20 * time.Millisecond,
 		}),
 	})
 	if err != nil {

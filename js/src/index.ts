@@ -54,7 +54,8 @@ export {
   validateKeyboard,
 } from "./keyboard.js";
 export { MAX_REACTION_CODE_POINTS, reactionKey } from "./reactions.js";
-export { polling, type PollingOptions, type Transport } from "./polling.js";
+export { DEFAULT_PAUSED_RETRY_MS, polling, type PollingOptions, type Transport } from "./polling.js";
+export { WEBHOOK_SECRET_HEADER, parseUpdate, verifyWebhookSecret } from "./webhook.js";
 export type {
   Attachment,
   BotCommand,

@@ -421,6 +421,15 @@ function checkAssertions(testCase: ConformanceCase, bot: BotUnderTest, lifecycle
     );
   }
 
+  if (want.errorsReportedCount !== undefined && bot.errors.length !== want.errorsReportedCount) {
+    failures.push(
+      failure(
+        "assert.errorsReportedCount",
+        `expected exactly ${want.errorsReportedCount} reported error(s), got ${bot.errors.length}`,
+      ),
+    );
+  }
+
   for (const warning of want.warnings ?? []) {
     if (!bot.warnings.some((w) => w.toLowerCase().includes(warning.contains.toLowerCase()))) {
       failures.push(

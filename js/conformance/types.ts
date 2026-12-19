@@ -139,6 +139,8 @@ export interface Assertions {
     contains?: string;
     notContains?: string;
   }[];
+  /** Exactly this many errors were reported, no more (G7). */
+  errorsReportedCount?: number;
   warnings?: { contains: string }[];
   /** The second start() failed locally, without a request (G1). */
   secondStartRejected?: boolean;

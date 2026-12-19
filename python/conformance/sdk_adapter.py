@@ -66,6 +66,7 @@ class SDKBot:
                 # Short so a case exercising a retry finishes inside its timeout.
                 retry_base=0.02,
                 retry_max=0.2,
+                paused_retry=0.02,
             ),
             on_warning=self.warnings.append,
         )

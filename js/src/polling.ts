@@ -16,8 +16,9 @@ export interface TransportDeps {
 /**
  * The seam for D4. Today `polling` is the only implementation; when the server
  * grows outbound webhooks, `webhook()` joins it and the author's handlers do not
- * change. That is the whole promise — nothing about the webhook's shape is
- * committed here, because the server has not built it.
+ * change. That is the whole promise — nothing about a webhook transport's shape
+ * is committed here (§11). `parseUpdate` and `verifyWebhookSecret` are what an
+ * author's own HTTP handler needs today.
  */
 export interface Transport {
   readonly kind: string;
@@ -32,6 +33,9 @@ export interface Transport {
  */
 export const DEFAULT_POLL_TIMEOUT_SECONDS = 25;
 
+/** How often the runtime polls again while the organization has BotSmith off. */
+export const DEFAULT_PAUSED_RETRY_MS = 30_000;
+
 export interface PollingOptions {
   limit?: number | undefined;
   /**
@@ -43,6 +47,12 @@ export interface PollingOptions {
   /** First retry delay for transient failures; doubles, with jitter. */
   retryBaseMs?: number | undefined;
   retryMaxMs?: number | undefined;
+  /**
+   * Wait between polls while the organization has BotSmith turned off (a
+   * `403 SMITHS_DISABLED` from the poll). Defaults to
+   * {@link DEFAULT_PAUSED_RETRY_MS}.
+   */
+  pausedRetryMs?: number | undefined;
 }
 
 export function polling(options: PollingOptions = {}): Transport {
@@ -56,6 +66,7 @@ async function runPollingLoop(options: PollingOptions, deps: TransportDeps): Pro
   const { client, onUpdate, onError, onFatal, signal } = deps;
   const baseMs = options.retryBaseMs ?? 250;
   const maxMs = options.retryMaxMs ?? 8000;
+  const pausedRetryMs = options.pausedRetryMs ?? DEFAULT_PAUSED_RETRY_MS;
   const timeoutSeconds = options.timeoutSeconds ?? DEFAULT_POLL_TIMEOUT_SECONDS;
 
   /**
@@ -67,6 +78,9 @@ async function runPollingLoop(options: PollingOptions, deps: TransportDeps): Pro
    */
   let lastSeen = -1;
   let consecutiveFailures = 0;
+  // True from the first SMITHS_DISABLED until a poll succeeds, so the pause is
+  // reported once and not on every poll while it lasts.
+  let paused = false;
 
   while (!signal.aborted) {
     let batch: Update[];
@@ -76,9 +90,22 @@ async function runPollingLoop(options: PollingOptions, deps: TransportDeps): Pro
         signal,
       );
       consecutiveFailures = 0;
+      paused = false;
     } catch (error) {
       if (signal.aborted) return;
-      if (classify(error, "poll") === "terminal") {
+      const errorClass = classify(error, "poll");
+      if (errorClass === "paused") {
+        // An administrator turned BotSmith off for the organization. It is a
+        // pause: the token works again when it is turned on, so the bot waits
+        // instead of stopping (§10.2).
+        if (!paused) {
+          paused = true;
+          onError(error);
+        }
+        await sleep(pausedRetryMs, signal);
+        continue;
+      }
+      if (errorClass === "terminal") {
         // 401, 403 and 409 while polling all mean the same thing: this bot is
         // not going to be allowed to poll. Retrying a 409 in particular is an
         // eviction war — two instances displacing each other forever, neither
