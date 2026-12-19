@@ -555,12 +555,14 @@ counts against their space.
   under the **same** `Idempotency-Key`.
 - The bot can add only while the list authorizes it and is **not shared**. Its
   owner can withdraw the authorization at any time.
+- A retry of an audio its owner already removed is 404
+  `AUDIO_TRACK_NOT_FOUND`: it does not come back.
 - `chat.id` and user ids are not accepted anywhere: there is no way to create a
   list for someone who did not ask.
 
 | Code | Description | When |
 |---|---|---|
-| 404 | `MESSAGE_NOT_FOUND` | Not a message a person addressed to this bot |
+| 404 | `MESSAGE_NOT_FOUND` | Not a message a person addressed to this bot; the `/start` the server writes when a chat is opened does not count |
 | 400 | `MESSAGE_TOO_OLD` | Older than 24 hours |
 | 404 | `AUDIO_LIST_NOT_FOUND` | The list does not exist or does not authorize this bot |
 | 403 | `AUDIO_LIST_SHARED` | The list is shared, so it takes no audio from a bot |
