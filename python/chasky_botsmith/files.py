@@ -1,4 +1,4 @@
-"""Files to send with ``send_document`` (G15)."""
+"""Files to send with ``send_document`` (G15) or ``add_audio_to_list``."""
 
 from __future__ import annotations
 
@@ -13,6 +13,9 @@ from typing import AsyncIterator, Callable, Mapping
 #: The server's limit per file (decision A17 of its SDD): 100 MB. A larger file
 #: is refused locally, before any request (G15).
 MAX_DOCUMENT_BYTES = 100 * 1024 * 1024
+
+#: The server's limit per audio of a list: 25 MB, refused locally too.
+MAX_AUDIO_BYTES = 25 * 1024 * 1024
 
 _CHUNK = 64 * 1024
 
@@ -63,7 +66,7 @@ class InputFile:
 
 
 def multipart_body(
-    fields: Mapping[str, str], document: InputFile
+    fields: Mapping[str, str], document: InputFile, part_name: str = "document"
 ) -> tuple[str, int, Callable[[], AsyncIterator[bytes]]]:
     """A multipart/form-data body, built by hand so its length is known first.
 
@@ -77,7 +80,7 @@ def multipart_body(
         for name, value in fields.items()
     )
     head += (
-        f'--{boundary}\r\nContent-Disposition: form-data; name="document"; '
+        f'--{boundary}\r\nContent-Disposition: form-data; name="{part_name}"; '
         f'filename="{_quote(document.file_name)}"\r\n'
         "Content-Type: application/octet-stream\r\n\r\n"
     )

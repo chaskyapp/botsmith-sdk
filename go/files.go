@@ -128,38 +128,44 @@ func (c *Client) SendDocument(ctx context.Context, p SendDocumentParams) (*Messa
 		fields = append(fields, [2]string{"reply_markup", string(encoded)})
 	}
 
-	file, err := doc.Open()
+	headers := map[string]string{}
+	if p.IdempotencyKey != "" {
+		headers["Idempotency-Key"] = p.IdempotencyKey
+	}
+	var raw wireMessage
+	if err := c.sendFile(ctx, "sendDocument", "document", fields, doc, headers, &raw); err != nil {
+		return nil, err
+	}
+	return raw.toMessage(), nil
+}
+
+// sendFile posts fields and one file as multipart, streamed with its length:
+// Open is called once, so each attempt sends the file from its start.
+func (c *Client) sendFile(ctx context.Context, method, part string, fields [][2]string, input InputFile,
+	headers map[string]string, out any) error {
+	file, err := input.Open()
 	if err != nil {
-		return nil, &UsageError{Message: fmt.Sprintf("sendDocument: could not open %s: %s", doc.Name, err)}
+		return &UsageError{Message: fmt.Sprintf("%s: could not open %s: %s", method, input.Name, err)}
 	}
 	defer file.Close()
 
 	boundary, err := newIdempotencyKey()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	boundary = "chasky-botsmith-" + boundary
 	var head strings.Builder
 	for _, f := range fields {
 		fmt.Fprintf(&head, "--%s\r\nContent-Disposition: form-data; name=%q\r\n\r\n%s\r\n", boundary, f[0], f[1])
 	}
-	fmt.Fprintf(&head, "--%s\r\nContent-Disposition: form-data; name=\"document\"; filename=\"%s\"\r\n"+
-		"Content-Type: application/octet-stream\r\n\r\n", boundary, quoteFileName(doc.Name))
+	fmt.Fprintf(&head, "--%s\r\nContent-Disposition: form-data; name=\"%s\"; filename=\"%s\"\r\n"+
+		"Content-Type: application/octet-stream\r\n\r\n", boundary, part, quoteFileName(input.Name))
 	tail := "\r\n--" + boundary + "--\r\n"
 
-	body := io.MultiReader(strings.NewReader(head.String()), io.LimitReader(file, doc.Size), strings.NewReader(tail))
-	length := int64(head.Len()) + doc.Size + int64(len(tail))
+	body := io.MultiReader(strings.NewReader(head.String()), io.LimitReader(file, input.Size), strings.NewReader(tail))
+	length := int64(head.Len()) + input.Size + int64(len(tail))
 
-	headers := map[string]string{}
-	if p.IdempotencyKey != "" {
-		headers["Idempotency-Key"] = p.IdempotencyKey
-	}
-	var raw wireMessage
-	err = c.send(ctx, c.transfer, "sendDocument", body, length, "multipart/form-data; boundary="+boundary, headers, &raw)
-	if err != nil {
-		return nil, err
-	}
-	return raw.toMessage(), nil
+	return c.send(ctx, c.transfer, method, body, length, "multipart/form-data; boundary="+boundary, headers, out)
 }
 
 // quoteFileName escapes a filename for a quoted header parameter the way the

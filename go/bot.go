@@ -134,6 +134,27 @@ func (e *Event) ReplyDocument(ctx context.Context, file InputFile, o DocumentOpt
 	}, e.attempts, e.onError)
 }
 
+// CreateAudioList creates an audio list for whoever wrote this update's
+// message, with this bot authorized to add to it. The server answers the same
+// list for the same message, so the transient is retried.
+func (e *Event) CreateAudioList(ctx context.Context, name string) (*AudioList, error) {
+	return retry(ctx, func() (*AudioList, error) {
+		return e.client.CreateAudioList(ctx, CreateAudioListParams{MessageID: e.Message.ID, Name: name})
+	}, e.attempts, e.onError)
+}
+
+// AddAudioToList is the client's AddAudioToList with a managed
+// Idempotency-Key: a transient failure resends the whole file under the same
+// key. Any IdempotencyKey in p is replaced.
+func (b *Bot) AddAudioToList(ctx context.Context, p AddAudioToListParams) (*Audio, error) {
+	return addAudioWithRetry(ctx, b.client, p, b.attempts, b.emitError)
+}
+
+// AddAudioToList is Bot.AddAudioToList from inside a handler.
+func (e *Event) AddAudioToList(ctx context.Context, p AddAudioToListParams) (*Audio, error) {
+	return addAudioWithRetry(ctx, e.client, p, e.attempts, e.onError)
+}
+
 // Typing is explicit on purpose: the runtime never sends a chat action by
 // itself. Whether the indicator helps depends on how long the bot takes, which
 // is the author's call, not the SDK's.
@@ -525,12 +546,20 @@ func sendWithRetry(ctx context.Context, c *Client, p SendMessageParams, attempts
 }
 
 // withRetry runs one logical send: one key, the same on every attempt.
-func withRetry(ctx context.Context, send func(key string) (*Message, error), attempts int, onError func(error)) (*Message, error) {
+func withRetry[T any](ctx context.Context, send func(key string) (T, error), attempts int, onError func(error)) (T, error) {
 	key, err := newIdempotencyKey()
 	if err != nil {
-		return nil, err
+		var zero T
+		return zero, err
 	}
-	return retry(ctx, func() (*Message, error) { return send(key) }, attempts, onError)
+	return retry(ctx, func() (T, error) { return send(key) }, attempts, onError)
+}
+
+func addAudioWithRetry(ctx context.Context, c *Client, p AddAudioToListParams, attempts int, onError func(error)) (*Audio, error) {
+	return withRetry(ctx, func(key string) (*Audio, error) {
+		p.IdempotencyKey = key
+		return c.AddAudioToList(ctx, p)
+	}, attempts, onError)
 }
 
 // retry retries the transient (G7, G11); anything else is returned at once.

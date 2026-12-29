@@ -64,6 +64,15 @@ type HandlerSpec struct {
 		Bytes    int64  `json:"bytes"`
 		Caption  string `json:"caption"`
 	} `json:"replyDocument"`
+	// AudioList: create an audio list for the message and add a file of this
+	// many bytes to it (G21).
+	AudioList *struct {
+		Name            string `json:"name"`
+		Title           string `json:"title"`
+		DurationSeconds int    `json:"durationSeconds"`
+		FileName        string `json:"fileName"`
+		Bytes           int64  `json:"bytes"`
+	} `json:"audioList"`
 	// ReadHistory: read the chat's whole history with the SDK's page walker,
 	// pages of Limit (G16).
 	ReadHistory *struct {

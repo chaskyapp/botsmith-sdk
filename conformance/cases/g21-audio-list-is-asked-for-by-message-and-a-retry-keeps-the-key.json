@@ -1,0 +1,173 @@
+{
+  "contractVersion": "1.0",
+  "guarantee": "G21",
+  "bot": {
+    "transport": "polling",
+    "options": {
+      "limit": 50,
+      "timeoutSeconds": 25
+    },
+    "handler": {
+      "kind": "noop",
+      "audioList": {
+        "name": "Podcast",
+        "title": "Episode 1",
+        "durationSeconds": 90,
+        "fileName": "episode.mp3",
+        "bytes": 2048
+      }
+    }
+  },
+  "run": {
+    "timeoutMs": 3000
+  },
+  "id": "g21-audio-list-is-asked-for-by-message-and-a-retry-keeps-the-key",
+  "title": "A list is asked for with the message of who wants it, and its audio is resent whole under the SAME Idempotency-Key",
+  "why": "The bot never says who owns a list: the server takes it from the message the person wrote, so a bot cannot put files in someone else's library. A sign that the SDK sends an owner or a chat instead is a bot that the server refuses, or worse, one that looks as if it could choose. An audio upload is large and can fail after the server stored it: retrying with a fresh key leaves the person with the same episode twice, against their own space.",
+  "exchanges": [
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 0
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 5,
+              "message": {
+                "message_id": "m5",
+                "from": {
+                  "id": "u1",
+                  "name": "Ana"
+                },
+                "chat": {
+                  "id": "bot:bot:b1:u1",
+                  "type": "private"
+                },
+                "date": 1795800085,
+                "text": "make me a podcast"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/createAudioList",
+        "body": {
+          "message_id": "m5",
+          "name": "Podcast",
+          "owner_id": "$absent",
+          "chat_id": "$absent"
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "list_id": "l1",
+            "name": "Podcast",
+            "owner_id": "u1"
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/addAudioToList",
+        "headers": {
+          "Idempotency-Key": "$capture:k1",
+          "Content-Length": "$any",
+          "Transfer-Encoding": "$absent"
+        },
+        "body": {
+          "list_id": "l1",
+          "title": "Episode 1",
+          "duration": "90",
+          "audio": {
+            "fileName": "episode.mp3",
+            "size": 2048
+          }
+        }
+      },
+      "respond": {
+        "status": 500,
+        "body": {
+          "ok": false,
+          "error_code": 500,
+          "description": "INTERNAL_ERROR"
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/addAudioToList",
+        "headers": {
+          "Idempotency-Key": "$same:k1",
+          "Content-Length": "$any",
+          "Transfer-Encoding": "$absent"
+        },
+        "body": {
+          "list_id": "l1",
+          "title": "Episode 1",
+          "duration": "90",
+          "audio": {
+            "fileName": "episode.mp3",
+            "size": 2048
+          }
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "track_id": "t1",
+            "list_id": "l1",
+            "title": "Episode 1",
+            "duration": 90,
+            "mime_type": "audio/mpeg",
+            "file_size": 2048
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "method": "POST",
+        "path": "/bot{token}/getUpdates",
+        "body": {
+          "offset": 6
+        }
+      },
+      "respond": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      },
+      "repeat": true
+    }
+  ],
+  "assert": {
+    "botStopped": false,
+    "handlerRuns": [
+      {
+        "updateId": 5,
+        "times": 1
+      }
+    ]
+  }
+}

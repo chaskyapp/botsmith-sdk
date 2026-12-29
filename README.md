@@ -1,6 +1,6 @@
 # botsmith-sdk — Client SDKs for the Chasky Bot API
 
-**Status: implemented in TypeScript, Go and Python — 76/76 conformance each.**
+**Status: implemented in TypeScript, Go and Python — 80/80 conformance each.**
 
 Monorepo for the SDKs a bot author installs to talk to the Chasky Bot API —
 filling the role `telegraf` and `python-telegram-bot` fill for Telegram.
@@ -13,9 +13,9 @@ decisions that belong to each bot author.
 
 | Delivery | Language | Package | Status |
 |---|---|---|---|
-| 1 | TypeScript | `@chasky/botsmith-sdk` | [`js/`](js/) — 76/76 conformance |
-| 2 | Go | `.../botsmith-sdk/go` | [`go/`](go/) — 76/76 conformance |
-| 3 | Python | `chasky-botsmith-sdk` | [`python/`](python/) — 76/76 conformance |
+| 1 | TypeScript | `@chasky/botsmith-sdk` | [`js/`](js/) — 80/80 conformance |
+| 2 | Go | `.../botsmith-sdk/go` | [`go/`](go/) — 80/80 conformance |
+| 3 | Python | `chasky-botsmith-sdk` | [`python/`](python/) — 80/80 conformance |
 
 ## Administration is a separate package, on purpose
 
@@ -77,7 +77,7 @@ webhooks **did** move and are about to be suspended, so the error carries them
 back: rebind them to a live key, then reactivate them. Details in §2.3 of the
 [contract](docs/00-spec.md).
 
-All three pass the same 76 cases. The order was TypeScript → Go → Python, for
+All three pass the same 80 cases. The order was TypeScript → Go → Python, for
 the reason in §5 of the contract: **a conformance suite proves nothing with a
 single consumer**, and Go was the cheapest second port because the team already
 writes it.
@@ -94,7 +94,7 @@ case is not a tested runner.
 - **[docs/01-organization.md](docs/01-organization.md)** — how that contract
   survives three implementations without drifting: layout, what is invariant and
   what is idiomatic, conformance suite, versioning, work order.
-- **[conformance/](conformance/)** — 76 shared cases that turn the guarantees
+- **[conformance/](conformance/)** — 80 shared cases that turn the guarantees
   into failing tests. They get written **before** any SDK, and every guarantee in
   the contract has at least one.
 
@@ -526,6 +526,56 @@ its bytes from the start every time it is called.
 | 400 | `FILE_REQUIRED` | No file, or an empty one (the SDK refuses it first) |
 | 400 | `UNSUPPORTED_FILE_TYPE` | A type outside the list above, detected from the bytes |
 | 503 | `FILE_UPLOAD_UNAVAILABLE` | The environment has no file storage |
+
+## Audio lists
+
+A personal bot can create a list in Chasky's audio library and fill it with
+audio it produced (G21). The list belongs to **the person who asked for it**,
+never to the bot: the bot sends the `message_id` of what that person wrote to
+it (in the private chat, or a mention or a reply to it in a group, in the last
+24 hours) and the server takes the owner from there. The list is born private,
+appears in that person's lists with the bot authorized to add, and its audio
+counts against their space.
+
+| | TypeScript | Go | Python |
+|---|---|---|---|
+| Create, inside a handler | `ctx.createAudioList(name)` | `e.CreateAudioList(ctx, name)` | `event.create_audio_list(name)` |
+| Add, inside a handler | `ctx.addAudioToList({ listId, title, duration, audio })` | `e.AddAudioToList(ctx, params)` | `event.add_audio_to_list(list_id=..., title=..., duration=..., audio=...)` |
+| Add, outside one | `bot.addAudioToList(...)` | `bot.AddAudioToList(ctx, params)` | `bot.add_audio_to_list(...)` |
+| Raw calls | `client.createAudioList`, `client.addAudioToList` | `client.CreateAudioList`, `client.AddAudioToList` | `client.create_audio_list`, `client.add_audio_to_list` |
+
+- `audio` is the same kind of file as a document's: m4a, mp3, aac or wav, up to
+  **25 MB**. A larger or empty one is refused by the SDK, before any request.
+- A list name has up to 60 characters and a title up to 120. An audio has no
+  duration limit of its own: what bounds it is the 25 MB.
+- `duration` is what the bot declares: seconds in TypeScript and Python, a
+  `time.Duration` in Go, sent in whole seconds rounded up.
+- The same message answers the same list, so creating is safe to repeat. The
+  shortcuts that add retry a transient failure by sending the whole file again
+  under the **same** `Idempotency-Key`.
+- The bot can add only while the list authorizes it and is **not shared**. Its
+  owner can withdraw the authorization at any time.
+- A retry of an audio its owner already removed is 404
+  `AUDIO_TRACK_NOT_FOUND`: it does not come back.
+- `chat.id` and user ids are not accepted anywhere: there is no way to create a
+  list for someone who did not ask.
+
+| Code | Description | When |
+|---|---|---|
+| 404 | `MESSAGE_NOT_FOUND` | Not a message a person addressed to this bot; the `/start` the server writes when a chat is opened does not count |
+| 400 | `MESSAGE_TOO_OLD` | Older than 24 hours |
+| 404 | `AUDIO_LIST_NOT_FOUND` | The list does not exist or does not authorize this bot |
+| 403 | `AUDIO_LIST_SHARED` | The list is shared, so it takes no audio from a bot |
+| 403 | `AUDIO_BOT_NOT_ALLOWED` | The person blocked the bot, or cannot use it |
+| 400 | `AUDIO_LIST_INVALID_NAME`, `AUDIO_TRACK_INVALID_TITLE` | Empty or too long |
+| 400 | `AUDIO_DURATION_REQUIRED` | No duration |
+| 400 | `AUDIO_LIST_LIMIT`, `AUDIO_TRACK_LIMIT` | The owner has 100 lists, or the list 500 audios |
+| 413 | `AUDIO_TOO_LARGE` | Over 25 MB |
+| 400 | `AUDIO_FORMAT_NOT_SUPPORTED` | Not m4a, mp3, aac or wav, detected from the bytes |
+| 400 | `AUDIO_QUOTA_EXCEEDED` | The owner has no space left |
+| 503 | `AUDIO_UNAVAILABLE`, `AUDIO_STORAGE_UNAVAILABLE` | The environment has no audio library or storage |
+
+Organization bots do not have these methods: `400 METHOD_NOT_SUPPORTED_FOR_SMITH`.
 
 ## History and reactions
 

@@ -23,7 +23,9 @@ export {
   type EditMessageTextParams,
   type FindChatsParams,
   type SendNoteParams,
+  type AddAudioToListParams,
   type ChaskyBotClientOptions,
+  type CreateAudioListParams,
   type GetChatHistoryParams,
   type GetUpdatesParams,
   type MyCommandsParams,
@@ -39,7 +41,7 @@ export {
   MAX_COMMANDS_BYTES,
   validateCommands,
 } from "./commands.js";
-export { MAX_DOCUMENT_BYTES, fileFromBytes, fileFromPath, type InputFile } from "./files.js";
+export { MAX_AUDIO_BYTES, MAX_DOCUMENT_BYTES, fileFromBytes, fileFromPath, type InputFile } from "./files.js";
 export { ChaskyApiError, ChaskyDownloadError, ChaskyTransportError, ChaskyUsageError, ErrorDescription, type ErrorClass } from "./errors.js";
 export {
   MAX_BUTTON_TEXT_CHARACTERS,
@@ -58,6 +60,8 @@ export { DEFAULT_PAUSED_RETRY_MS, polling, type PollingOptions, type Transport }
 export { WEBHOOK_SECRET_HEADER, parseUpdate, verifyWebhookSecret } from "./webhook.js";
 export type {
   Attachment,
+  Audio,
+  AudioList,
   BotCommand,
   BotCommandScope,
   BotIdentity,

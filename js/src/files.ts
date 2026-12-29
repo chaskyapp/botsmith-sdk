@@ -8,8 +8,11 @@ import { basename } from "node:path";
  */
 export const MAX_DOCUMENT_BYTES = 100 * 1024 * 1024;
 
+/** The server's limit per audio of a list: 25 MB, refused locally too. */
+export const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
+
 /**
- * A file to send with `sendDocument`.
+ * A file to send with `sendDocument` or `addAudioToList`.
  *
  * `open` is called once per attempt and must return the file from its start
  * every time: a retry sends the whole file again (G15). `size` is read before
@@ -52,6 +55,7 @@ export function multipartBody(
   fields: Record<string, string>,
   file: InputFile,
   size: number,
+  partName = "document",
 ): { contentType: string; length: number; body: ReadableStream<Uint8Array> } {
   const boundary = `chasky-botsmith-${crypto.randomUUID()}`;
   const encoder = new TextEncoder();
@@ -60,7 +64,7 @@ export function multipartBody(
     head += `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
   }
   head +=
-    `--${boundary}\r\nContent-Disposition: form-data; name="document"; filename="${quote(file.fileName)}"\r\n` +
+    `--${boundary}\r\nContent-Disposition: form-data; name="${partName}"; filename="${quote(file.fileName)}"\r\n` +
     `Content-Type: application/octet-stream\r\n\r\n`;
   const headBytes = encoder.encode(head);
   const tailBytes = encoder.encode(`\r\n--${boundary}--\r\n`);

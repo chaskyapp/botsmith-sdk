@@ -48,15 +48,22 @@ class SDKBot:
         spec = options.handler
         self._scratch: str | None = None
         document: InputFile | None = None
-        if spec.get("replyDocument"):
-            # Sparse: the size is what the case is about, and a 100 MB file of
-            # holes costs no disk and no time to create.
-            reply = spec["replyDocument"]
-            self._scratch = tempfile.mkdtemp(prefix="botsmith-conformance-")
-            path = os.path.join(self._scratch, reply["fileName"])
-            with open(path, "wb") as handle:
-                handle.truncate(reply["bytes"])
-            document = InputFile.from_path(path)
+        audio: InputFile | None = None
+        if spec.get("replyDocument") or spec.get("audioList"):
+            scratch = self._scratch = tempfile.mkdtemp(prefix="botsmith-conformance-")
+
+            def sparse(file: dict[str, Any]) -> InputFile:
+                # Sparse: the size is what the case is about, and a 100 MB file
+                # of holes costs no disk and no time to create.
+                path = os.path.join(scratch, file["fileName"])
+                with open(path, "wb") as handle:
+                    handle.truncate(file["bytes"])
+                return InputFile.from_path(path)
+
+            if spec.get("replyDocument"):
+                document = sparse(spec["replyDocument"])
+            if spec.get("audioList"):
+                audio = sparse(spec["audioList"])
         self._bot = Bot(
             options.token,
             base_url=options.base_url,
@@ -103,6 +110,15 @@ class SDKBot:
                     await self._call_bot(event, bot_call)
                 except Exception as error:  # noqa: BLE001 - reported, by contract
                     self._record(error)
+            if audio is not None:
+                wanted = spec["audioList"]
+                created = await event.create_audio_list(wanted["name"])
+                await event.add_audio_to_list(
+                    list_id=created.list_id,
+                    title=wanted["title"],
+                    duration=wanted["durationSeconds"],
+                    audio=audio,
+                )
             if spec.get("kind") == "noop":
                 return
             if document is not None:
