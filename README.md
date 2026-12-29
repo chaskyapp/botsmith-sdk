@@ -546,8 +546,8 @@ counts against their space.
 
 - `audio` is the same kind of file as a document's: m4a, mp3, aac or wav, up to
   **25 MB**. A larger or empty one is refused by the SDK, before any request.
-- A list name has up to 60 characters and a title up to 120. An audio lasts at
-  most as long as a voice note (120 seconds today, plus 2 of margin).
+- A list name has up to 60 characters and a title up to 120. An audio has no
+  duration limit of its own: what bounds it is the 25 MB.
 - `duration` is what the bot declares: seconds in TypeScript and Python, a
   `time.Duration` in Go, sent in whole seconds rounded up.
 - The same message answers the same list, so creating is safe to repeat. The
@@ -568,7 +568,7 @@ counts against their space.
 | 403 | `AUDIO_LIST_SHARED` | The list is shared, so it takes no audio from a bot |
 | 403 | `AUDIO_BOT_NOT_ALLOWED` | The person blocked the bot, or cannot use it |
 | 400 | `AUDIO_LIST_INVALID_NAME`, `AUDIO_TRACK_INVALID_TITLE` | Empty or too long |
-| 400 | `AUDIO_DURATION_REQUIRED`, `AUDIO_TOO_LONG` | No duration, or longer than a voice note |
+| 400 | `AUDIO_DURATION_REQUIRED` | No duration |
 | 400 | `AUDIO_LIST_LIMIT`, `AUDIO_TRACK_LIMIT` | The owner has 100 lists, or the list 500 audios |
 | 413 | `AUDIO_TOO_LARGE` | Over 25 MB |
 | 400 | `AUDIO_FORMAT_NOT_SUPPORTED` | Not m4a, mp3, aac or wav, detected from the bytes |
